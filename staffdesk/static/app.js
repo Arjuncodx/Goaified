@@ -1,4 +1,5 @@
-import { capital, chart, customise, day, el, icon, plural, ring, short, span, table, tabs, tile, visual } from "./ui.js";
+import { capital, chart, customise, day, el, icon, plural, segmented, short, span, svg, table, tabs, visual } from "./ui.js";
+import { change, coloured, days, donut, gauge, heat, kpi } from "./charts.js";
 import { listen, play, quiet, stopListening } from "./voice.js";
 
 const $ = (s) => document.querySelector(s);
@@ -21,25 +22,57 @@ const TASKS = {
   "Pay and work": [["When is salary paid?", "When is salary paid?"], ["Claim an expense", "How do I claim expenses?"], ["Work from home rules", "What is the rule for working from home?"], ["What health insurance covers", "What does the health insurance cover?"]],
 };
 function showReceipt(on) { $("#receipt").hidden = !on; }
+const LOOK = { "Leave": ["sun", "violet"], "IT help": ["laptop", "blue"], "Pay and work": ["wallet", "amber"] };
+// Nilgiri means "blue mountains": the greeting sits in front of them.
+function ridges() {
+  const s = svg("svg", { viewBox: "0 0 900 200", class: "ridges", preserveAspectRatio: "xMaxYMax slice", "aria-hidden": "true" });
+  s.append(svg("circle", { cx: 742, cy: 62, r: 30, class: "sun" }));
+  ["M300 200C380 150 420 120 480 128S570 70 640 84 730 130 790 96 870 70 900 84V200Z", "M360 200C440 170 500 138 560 150S660 112 720 132 820 150 900 118V200Z", "M420 200C520 176 590 170 650 178S780 148 900 164V200Z"].forEach((d, i) => s.append(svg("path", { d, class: "ridge r" + i })));
+  return s;
+}
+// Pick a first and a last day, then ask about them.
+function planner(h) {
+  let at = config.date.slice(0, 7), from = null, to = null;
+  const free = new Map(h.holidays.map((x) => [x.day, x.name])), mine = h.requests.filter((r) => ["approved", "pending"].includes(r.status)), grid = el("div", { className: "month" }), title = el("strong", { role: "status" }), say = el("p", { className: "muted" }), iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const go = el("button", { type: "button", onclick: () => { const full = (x) => day(x, { day: "numeric", month: "long", year: "numeric" }); ask(`Can I take ${from === to ? full(from) : `${full(from)} to ${full(to)}`} off?`); } });
+  const move = (n) => { const d = new Date(at + "-01T00:00"); d.setMonth(d.getMonth() + n); at = iso(d).slice(0, 7); draw(); };
+  const back = el("button", { type: "button", className: "round", "aria-label": "Month before", onclick: () => move(-1) }, icon("left")), next = el("button", { type: "button", className: "round", "aria-label": "Next month", onclick: () => move(1) }, icon("right"));
+  function draw() {
+    const first = new Date(at + "-01T00:00"), d = new Date(first); d.setDate(1 - ((first.getDay() + 6) % 7));
+    title.textContent = day(at + "-01", { month: "long", year: "numeric" }); back.disabled = at <= config.date.slice(0, 7);
+    const cells = [];
+    do {
+      for (let i = 0; i < 7; i++, d.setDate(d.getDate() + 1)) {
+        const key = iso(d), off = free.get(key), leave = mine.find((r) => r.start_date <= key && key <= r.end_date), weekend = i > 4;
+        if (key.slice(0, 7) !== at) { cells.push(el("span")); continue; }
+        const about = off ?? (leave ? `Your ${leave.leave_type} leave, ${leave.status}` : "");
+        cells.push(el("button", { type: "button", disabled: key < config.date, title: about, "aria-label": day(key) + (about ? ", " + about : ""), className: ["cell", off ? "holiday" : leave && !weekend ? "leave" : weekend ? "weekend" : "", key === config.date ? "today" : "", from && from <= key && key <= to ? "picked" : ""].join(" "), onclick: () => { if (!from || to !== from || key < from) from = to = key; else to = key; draw(); } }, String(d.getDate())));
+      }
+    } while (d.getMonth() === first.getMonth());
+    grid.replaceChildren(...["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((x) => el("span", { className: "muted" }, x)), ...cells);
+    go.hidden = !from; go.textContent = from && `Can I take ${from === to ? short(from) : short(from) + " to " + short(to)} off?`;
+    const names = h.holidays.filter((x) => x.day.startsWith(at)).map((x) => `${x.name}, ${short(x.day)}`);
+    say.textContent = from ? (from === to ? "Pick a last day, or check this one." : "") : names.length ? "Company holidays: " + names.join(". ") + "." : "Pick a first and a last day to check your leave.";
+  }
+  draw();
+  return el("section", { className: "panel planner" }, el("div", { className: "head" }, el("h2", {}, "Plan your leave"), el("div", { className: "stepper" }, back, title, next)), grid, el("p", { className: "legend" }, el("span", { className: "key leave" }, "Your leave"), el("span", { className: "key holiday" }, "Company holiday")), say, go);
+}
 async function startScreen() {
-  thread = crypto.randomUUID(); showReceipt(false); $("#bar").hidden = true;
-  hint(`Demo date: ${config.today}. ${config.models.length ? "Unclear questions and policy answers use " + config.models[0] + "." : "No model key set, so answers quote the policy directly."}`);
-  const summary = el("div", { className: "summary" }, el("p", { className: "muted" }, "Loading your summary"));
-  const start = el("input", { type: "date", min: config.date, required: true }), end = el("input", { type: "date", min: config.date, required: true });
-  start.onchange = () => { end.min = start.value; if (!end.value || end.value < start.value) end.value = start.value; };
-  const dates = el("form", { className: "panel dates", onsubmit: (e) => { e.preventDefault(); ask(`Can I take ${start.value} to ${end.value} off?`); } },
-    el("h2", {}, "Check dates for leave"), el("label", {}, "First day", start), el("label", {}, "Last day", end), el("button", {}, "Check dates"));
-  const tasks = Object.entries(TASKS).map(([title, items]) => [title, el("section", { className: "panel task" }, el("h2", {}, title), el("ul", {}, items.map(([label, q]) => el("li", {}, el("button", { onclick: () => ask(q) }, label)))))]);
-  $("#log").replaceChildren(el("div", { className: "start" }, el("h1", {}, `Hello ${user.name.split(" ")[0]}`), summary, customise("home", [["Check dates", dates], ...tasks])));
+  thread = crypto.randomUUID(); showReceipt(false); $("#bar").hidden = true; hint();
+  const hour = new Date().getHours(), cards = el("div", { className: "kpis" }, el("p", { className: "muted" }, "Loading your summary"));
+  const hero = el("div", { className: "hero" }, ridges(), el("p", {}, day(config.date, { weekday: "long", day: "numeric", month: "long" })), el("h1", {}, `Good ${hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"}, ${user.name.split(" ")[0]}`),
+    el("div", { className: "chips" }, ["What is my leave balance?", "I forgot my password", "When is the next company holiday?"].map((q) => el("button", { onclick: () => ask(q) }, q)), el("button", { onclick: talk }, icon("mic"), "Talk to me")));
+  const tasks = Object.entries(TASKS).map(([title, items]) => el("section", { className: `panel task tone ${LOOK[title][1]}` }, el("h2", {}, el("span", { className: "gem" }, icon(LOOK[title][0])), title), el("ul", {}, items.map(([label, q]) => el("li", {}, el("button", { onclick: () => ask(q) }, label, icon("right")))))));
+  const plan = el("div", { className: "plan" });
+  $("#log").replaceChildren(el("div", { className: "start" }, hero, cards, el("div", { className: "desk" }, el("div", { className: "tasks" }, tasks), plan))); $("#log").scrollTop = 0;
   try {
-    const h = await api("/home"), bal = Object.fromEntries(h.balances.map((b) => [b.leave_type, b])), a = bal.annual ?? { left: 0, entitled: 0 };
-    summary.replaceChildren(ring(a.left, a.entitled, String(a.left), `annual leave days left of ${a.entitled}`),
-      tile({ name: "sun", tone: "blue", value: bal.casual?.left ?? 0, label: "casual days left", onclick: () => ask("How many casual leave days do I have left?") }),
-      tile({ name: "check", tone: "green", value: bal.sick?.left ?? 0, label: "sick days left", onclick: () => ask("How many sick leave days do I have left?") }),
-      tile({ name: "calendar", tone: "violet", value: h.next_leave ? short(h.next_leave.start_date) : "None", label: h.next_leave ? (h.next_leave.status === "pending" ? "next leave, waiting" : "next leave") : "leave booked", onclick: () => open("requests") }),
-      h.next_holiday && tile({ name: "people", tone: "amber", value: short(h.next_holiday.day), label: h.next_holiday.name }),
-      tile({ name: "ticket", tone: h.open_tickets ? "red" : "green", value: h.open_tickets, label: h.open_tickets === 1 ? "open ticket" : "open tickets", onclick: () => open("requests") }));
-  } catch (e) { summary.replaceChildren(e.message); }
+    const h = await api("/home"), bal = Object.fromEntries(h.balances.map((b) => [b.leave_type, b])), leave = (kind, name, tone) => { const b = bal[kind] ?? { left: 0, entitled: 0, used: 0 }; return kpi({ name, tone, value: b.left, label: `${kind} days left`, part: b.entitled ? b.left / b.entitled : 0, foot: `${b.used} of ${b.entitled} used`, onclick: () => ask(`How many ${kind} leave days do I have left?`) }); };
+    const until = h.next_holiday && Math.round((new Date(h.next_holiday.day) - new Date(h.today)) / 864e5), live = h.tickets.filter((t) => t.status !== "resolved").length;
+    cards.replaceChildren(leave("annual", "sun", "violet"), leave("casual", "calendar", "amber"), leave("sick", "check", "teal"),
+      ...(h.next_holiday ? [kpi({ name: "people", tone: "blue", value: until ? plural(until, "day") : "Today", label: `to ${h.next_holiday.name}`, foot: day(h.next_holiday.day), onclick: () => ask("When is the next company holiday?") })] : []),
+      kpi({ name: "ticket", tone: "pink", value: h.open_tickets, label: h.open_tickets === 1 ? "open ticket" : "open tickets", foot: h.next_leave ? `Next leave ${short(h.next_leave.start_date)}` : "No leave booked", onclick: () => open("requests") }));
+    plan.replaceChildren(planner(h));
+  } catch (e) { cards.replaceChildren(e.message); }
 }
 function describe() { open("ask"); if (!busy) startScreen(); $("#text").placeholder = "Describe the problem, for example: my screen flickers"; $("#text").focus(); }
 
@@ -157,7 +190,8 @@ addEventListener("keydown", (e) => { if (e.key === "Escape") talking ? endTalk()
 // ---------- Dashboards ----------
 const STATUS = { pending: ["wait", "Waiting for manager"], approved: ["done", "Approved"], rejected: ["", "Rejected"], cancelled: ["", "Cancelled"], open: ["wait", "Open"], "in progress": ["busy", "In progress"], resolved: ["done", "Resolved"] };
 const state = (s) => el("span", { className: "status " + (STATUS[s]?.[0] ?? "") }, STATUS[s]?.[1] ?? s);
-const alerts = (items, go, words) => el("section", { className: "panel" }, el("h2", {}, "Needs your attention"), items.length ? el("ul", { className: "alerts" }, items.map((a) => el("li", {}, icon("alert"), el("div", {}, el("strong", {}, a.title), el("span", { className: "muted" }, a.detail)), a.view && el("button", { className: "quiet", onclick: () => go(a.view) }, words(a.view))))) : el("p", {}, "Nothing needs attention today."));
+const alerts = (items, go, words) => el("section", { className: "panel attention" }, el("h2", {}, "Needs your attention"), items.length ? el("ul", { className: "alerts" }, items.map((a, i) => el("li", { className: ["pink", "amber", "violet", "blue", "teal"][i % 5] }, el("span", { className: "gem" }, icon(a.view === "devices" ? "laptop" : a.view === "gaps" ? "gap" : a.view === "waiting" ? "clock" : "alert")), el("div", {}, el("strong", {}, a.title), el("span", { className: "muted" }, a.detail), a.view && el("button", { className: "link", onclick: () => go(a.view) }, words(a.view)))))) : el("p", {}, "Nothing needs attention today."));
+const fresh = () => el("p", { className: "fresh" }, `Up to date for ${day(config.date, { weekday: "long", day: "numeric", month: "long" })}. New records arrive every day.`);
 const names = (list) => (list.length ? el("p", {}, list.join(", ")) : el("p", { className: "muted" }, "Nobody is away."));
 
 const VIEWS = {
@@ -169,26 +203,44 @@ const VIEWS = {
   async insights(box, team = "") {
     const d = await api("/insights" + (team ? "?team=" + encodeURIComponent(team) : ""));
     const pick = el("select", { onchange: (e) => VIEWS.insights(box, e.target.value) }, el("option", { value: "" }, "All teams"), d.all_teams.map((t) => el("option", { value: t, selected: t === team }, t)));
-    const weeks = (views) => chart("People on leave", "Different people away each week, approved or waiting. Pick a week to see who.", d.weeks.map((w) => ({ label: short(w.start), n: w.away, detail: w.names.join(", "), names: w.names })), { views, heads: ["Week of", "People away"], pick: (r) => [el("strong", {}, `Week of ${r.label}`), names(r.names)] });
-    const used = () => chart("Annual leave used", "Share of this leave year's allowance", d.teams.map((x) => ({ label: x.team, n: x.share, text: `${x.share}%`, detail: `${x.used} of ${x.entitled} days, ${x.people} people` })), { max: 100, heads: ["Team", "Used"], pick: (r) => el("p", {}, `${r.label}: ${r.detail}`) });
-    const tickets = () => chart("IT tickets, whole company", "Raised in the last 90 days, by category", d.tickets.map((x) => ({ label: x.category, n: x.raised, text: `${x.raised}, ${x.still_open} open` })), { heads: ["Category", "Raised"] });
+    const weeks = () => chart("People on leave", "Different people away each week, approved or waiting. Pick a week to see who.", d.weeks.map((w) => ({ label: short(w.start), n: w.away, detail: w.names.join(", "), names: w.names })), { views: ["Bars", "Line", "Table"], tone: "blue", heads: ["Week of", "People away"], pick: (r) => [el("strong", {}, `Week of ${r.label}`), names(r.names)] });
+    const used = () => chart("Annual leave used", "Share of this leave year's allowance", d.teams.map((x) => ({ label: x.team, n: x.share, text: `${x.share}%`, detail: `${x.used} of ${x.entitled} days, ${x.people} people` })), { max: 100, tone: "teal", heads: ["Team", "Used"], pick: (r) => el("p", {}, `${r.label}: ${r.detail}`) });
+    const tickets = () => chart("IT tickets, whole company", "Raised in the last 90 days, by category", d.tickets.slice(0, 6).map((x) => ({ label: x.category, n: x.raised, text: `${x.raised}`, detail: `${x.still_open} still open` })), { tone: "amber", heads: ["Category", "Raised"], pick: (r) => el("p", {}, `${r.label}: ${r.n} raised, ${r.detail}`) });
     const answered = d.questions ? Math.round((100 * (d.questions - d.unanswered)) / d.questions) : 0;
-    const topics = () => chart("What people ask, whole company", d.questions ? `${answered}% of ${plural(d.questions, "HR or IT question")} got an answer` : "Appears as people ask questions", d.topics.map((x) => ({ label: x.topic, n: x.n })), { heads: ["Topic", "Questions"] });
+    const asked = () => days("Questions to the assistant", "Whole company. Move over the chart to see a day.", d.trend, [{ name: "Asked", key: "asked", tone: "violet" }, { name: "Answered", key: "answered", tone: "teal" }]);
+    const topics = () => donut("What people ask about", "Whole company, last 30 days", coloured(d.topics.map((x) => ({ label: x.topic, n: x.n }))), { unit: "questions" });
+    const kinds = () => donut("Leave requested by type", "Whole company, last 30 days", d.leave_kinds.map((x) => ({ label: capital(x.kind), n: x.n, tone: { annual: "violet", casual: "amber", sick: "teal" }[x.kind] ?? "grey" })), { unit: "requests" });
+    const share = () => gauge("Questions answered", "Whole company, last 30 days", answered, "teal", `${plural(d.unanswered, "question")} had no policy to answer from.`);
+    const cover = () => heat("Who is away, day by day", "Next 10 working days. Pick a square to see names.", d.heat, d.team_limit);
     const risk = () => el("section", { className: "panel" }, el("h2", {}, "Leave that could be lost on 31 March"), d.risk.length ? table(["Name", "Team", "Days over the limit"], d.risk.map((p) => [p.name, p.team, p.lost])) : el("p", { className: "muted" }, "Nobody is over the carry-over limit."));
     const waiting = () => el("section", { className: "panel" }, el("h2", {}, "Requests waiting for a manager"), d.waiting.length ? table(["Name", "Team", "Dates", "Days"], d.waiting.map((p) => [p.name, p.team, span(p.start_date, p.end_date), p.days])) : el("p", { className: "muted" }, "Nothing is waiting."));
     const go = (v) => (v === "gaps" ? open("gaps") : t.go("Leave"));
-    const t = tabs({ Overview: () => [alerts(d.attention, go, (v) => (v === "gaps" ? "Open gaps" : "See who")), ...customise("insights", [["People on leave", weeks(["Line", "Bars", "Table"])], ["Annual leave used", used()], ["IT tickets", tickets()], ["What people ask", topics()]])], Leave: () => [waiting(), risk(), weeks(["Bars", "Line", "Table"])], Questions: () => topics() });
-    box.replaceChildren(el("div", { className: "title" }, el("h1", {}, "Insights"), el("label", {}, "Team ", pick)), el("div", { className: "summary" }, ring(d.used_share, 100, d.used_share + "%", "of annual leave used so far"),
-      tile({ name: "people", tone: "blue", value: d.weeks[0].away, label: "away week of " + short(d.weeks[0].start) }), tile({ name: "clock", tone: "amber", value: d.waiting.length, label: "requests waiting", onclick: () => t.go("Leave") }),
-      tile({ name: "alert", tone: "red", value: d.risk.length, label: "could lose leave", onclick: () => t.go("Leave") }), tile({ name: "calendar", tone: "green", value: d.no_leave_left, label: "have no leave left" }), tile({ name: "gap", tone: "violet", value: d.gaps, label: "policy gaps", onclick: () => open("gaps") })), t.bar, t.body);
+    const t = tabs({ Overview: () => [alerts(d.attention, go, (v) => (v === "gaps" ? "Open gaps" : "See who")), ...customise("insights", [["Questions over time", asked()], ["Questions answered", share()], ["Who is away", cover()], ["What people ask", topics()], ["Leave by type", kinds()], ["Annual leave used", used()], ["IT tickets", tickets()]])], Leave: () => [cover(), weeks(), waiting(), risk()], Questions: () => [asked(), el("div", { className: "panels" }, topics(), share())] });
+    box.replaceChildren(el("div", { className: "title" }, el("div", {}, el("h1", {}, "Insights"), fresh()), el("label", {}, "Team ", pick)), el("div", { className: "kpis" },
+      kpi({ name: "chart", tone: "violet", value: d.questions_week.now, label: "questions this week", trend: d.trend.slice(-14).map((x) => x.asked), foot: change(d.questions_week), onclick: () => t.go("Questions") }),
+      kpi({ name: "people", tone: "blue", value: d.weeks[0].away, label: `away, week of ${short(d.weeks[0].start)}`, trend: d.weeks.map((w) => w.away), foot: "Line shows the next 8 weeks", onclick: () => t.go("Leave") }),
+      kpi({ name: "sun", tone: "teal", value: d.used_share + "%", label: "of annual leave used", part: d.used_share / 100, foot: d.no_leave_left === 1 ? "1 person has none left" : `${d.no_leave_left} people have none left` }),
+      kpi({ name: "clock", tone: "amber", value: d.waiting.length, label: "requests waiting", foot: `${d.requests_week.now} sent this week`, onclick: () => t.go("Leave") }),
+      kpi({ name: "alert", tone: "pink", value: d.risk.length, label: "could lose leave", foot: plural(d.gaps, "policy gap") + " open", onclick: () => t.go("Leave") })), t.bar, t.body);
   },
-  async it(box, section = "Overview") {
-    const d = await api("/it"), filter = { text: "", status: "unresolved", category: "" };
+  async it(box, section = "Overview", shown = "Board") {
+    const d = await api("/it"), filter = { text: "", status: "unresolved", category: "" }; let as = shown; if (as === "Board") filter.status = "all";
+    const move = async (id, status) => { await api("/it/ticket", { id, status }); await VIEWS.it(box, "Ticket queue"); };
+    const board = (found) => {
+      const note = el("p", { role: "status", className: "bad" });
+      return [note, el("div", { className: "board" }, [["open", "amber"], ["in progress", "blue"], ["resolved", "teal"]].map(([status, tone]) => {
+        const here = found.filter((x) => x.status === status), drop = async (id) => { try { await move(id, status); } catch (e) { note.textContent = e.message; } };
+        return el("section", { className: "lane " + tone, ondragover: (e) => { e.preventDefault(); e.currentTarget.classList.add("over"); }, ondragleave: (e) => e.currentTarget.classList.remove("over"), ondrop: (e) => { e.preventDefault(); e.currentTarget.classList.remove("over"); const [id, was] = e.dataTransfer.getData("text/plain").split("|"); if (Number(id) && was !== status) drop(Number(id)); } },
+          el("h3", {}, STATUS[status][1], el("b", {}, String(here.length))), here.slice(0, 12).map((x) => el("article", { draggable: true, ondragstart: (e) => e.dataTransfer.setData("text/plain", `${x.id}|${x.status}`) }, el("strong", {}, x.subject), el("small", { className: "muted" }, `${x.name}, ${x.team}`),
+            el("div", {}, el("span", { className: "badge " + x.priority.toLowerCase() }, x.priority), el("span", { className: "muted" }, x.status === "resolved" ? `Took ${plural(Math.max(0, Math.round((new Date(x.resolved) - new Date(x.created)) / 864e5)), "day")}` : x.age ? plural(x.age, "day") + " old" : "Today"), el("select", { "aria-label": `Move ticket ${x.id}`, onchange: (e) => move(x.id, e.target.value).catch((err) => { note.textContent = err.message; }) }, ["open", "in progress", "resolved"].map((v) => el("option", { value: v, selected: v === x.status }, STATUS[v][1])))))), here.length > 12 && el("p", { className: "muted" }, `${here.length - 12} more. Search or switch to List to see them.`));
+      }))];
+    };
     const list = el("div"), draw = () => {
       const found = d.tickets.filter((x) => (filter.status === "all" || (filter.status === "unresolved" ? x.status !== "resolved" : filter.status === "high" ? x.status !== "resolved" && ["High", "Urgent"].includes(x.priority) : x.status === filter.status)) && (!filter.category || x.category === filter.category) && (x.subject + x.description + x.name).toLowerCase().includes(filter.text.toLowerCase()));
+      if (as === "Board") return list.replaceChildren(...board(found));
       list.replaceChildren(el("p", { className: "muted", role: "status" }, plural(found.length, "ticket")), ...found.slice(0, 40).map((x) => {
         const note = el("span", { role: "status", className: "bad" }), pick = el("select", { "aria-label": `Status of ticket ${x.id}`, onchange: async () => {
-          try { await api("/it/ticket", { id: x.id, status: pick.value }); VIEWS.it(box, "Ticket queue"); } catch (e) { note.textContent = e.message; pick.value = x.status; }
+          try { await api("/it/ticket", { id: x.id, status: pick.value }); VIEWS.it(box, "Ticket queue", "List"); } catch (e) { note.textContent = e.message; pick.value = x.status; }
         } }, ["open", "in progress", "resolved"].map((s) => el("option", { value: s, selected: s === x.status }, STATUS[s][1])));
         return el("details", { className: "ticket" }, el("summary", {}, el("strong", {}, x.subject), el("small", { className: "muted" }, `${x.name}, ${x.team}. ${x.category}, ${x.priority.toLowerCase()} priority, ${x.age ? plural(x.age, "day") + " old" : "today"}`), state(x.status)), el("p", {}, x.description), el("label", {}, "Change status ", pick), note);
       }));
@@ -196,15 +248,22 @@ const VIEWS = {
     const queue = () => {
       draw();
       const choose = (key, options) => el("select", { "aria-label": key, onchange: (e) => { filter[key] = e.target.value; draw(); } }, options.map(([v, t]) => el("option", { value: v, selected: filter[key] === v }, t)));
-      return [el("div", { className: "filters" }, el("input", { type: "search", placeholder: "Search tickets or people", value: filter.text, "aria-label": "Search", oninput: (e) => { filter.text = e.target.value; draw(); } }), choose("status", [["unresolved", "Not resolved"], ["high", "High priority, not resolved"], ["open", "Open"], ["in progress", "In progress"], ["resolved", "Resolved"], ["all", "All"]]), choose("category", [["", "All categories"], ...d.categories.map((c) => [c.category, c.category])])), list];
+      return [el("div", { className: "filters" }, segmented(["Board", "List"], as, (v) => { as = v; filter.status = v === "Board" ? "all" : "unresolved"; t.go("Ticket queue"); }, "Show as"), el("input", { type: "search", placeholder: "Search tickets or people", value: filter.text, "aria-label": "Search", oninput: (e) => { filter.text = e.target.value; draw(); } }), choose("status", [["unresolved", "Not resolved"], ["high", "High priority, not resolved"], ["open", "Open"], ["in progress", "In progress"], ["resolved", "Resolved"], ["all", "All"]]), choose("category", [["", "All categories"], ...d.categories.map((c) => [c.category, c.category])])), list];
     };
     const devices = () => el("section", { className: "panel" }, el("h2", {}, "Warranty ended or ending within 90 days"), d.devices.length ? table(["Device", "Person", "Team", "Warranty until"], d.devices.map((x) => [`${x.model} (${x.asset_tag})`, x.name, x.team, el("span", { className: x.expired ? "bad" : "" }, day(x.warranty_until, { day: "numeric", month: "short", year: "numeric" }) + (x.expired ? ", ended" : ""))])) : el("p", { className: "muted" }, "Every device is covered for at least 90 more days."));
-    const go = (v) => { if (v === "devices") return t.go("Devices"); filter.status = v === "high" ? "high" : "unresolved"; filter.category = v === "high" ? "" : v; t.go("Ticket queue"); };
-    const months = chart("Tickets raised", "Each month, with this month so far", d.months.map((m) => ({ label: day(m.month + "-01", { month: "short" }), n: m.raised })), { views: ["Line", "Bars", "Table"], heads: ["Month", "Raised"] });
-    const kinds = chart("Unresolved by category", "Pick a category to open its tickets", d.categories.map((c) => ({ label: c.category, n: c.live, text: `${c.live} of ${c.raised}` })), { heads: ["Category", "Unresolved"], pick: (r) => { go(r.label); return ""; } });
-    const t = tabs({ Overview: () => [alerts(d.attention, go, (v) => (v === "devices" ? "See devices" : "Open tickets")), ...customise("it", [["Tickets raised", months], ["Unresolved by category", kinds]])], "Ticket queue": queue, Devices: devices });
-    box.replaceChildren(el("h1", {}, "IT desk"), el("div", { className: "summary" }, ring(d.resolved_share, 100, d.resolved_share + "%", "of tickets resolved"), tile({ name: "ticket", tone: "blue", value: d.live, label: "not resolved", onclick: () => go("") }),
-      tile({ name: "alert", tone: "red", value: d.high, label: "high priority", onclick: () => go("high") }), tile({ name: "clock", tone: "amber", value: plural(d.average_age, "day"), label: "average wait so far" }), tile({ name: "laptop", tone: "violet", value: d.expired, label: "out of warranty", onclick: () => t.go("Devices") })), t.bar, t.body);
+    const go = (v) => { if (v === "devices") return t.go("Devices"); as = "List"; filter.status = v === "high" ? "high" : "unresolved"; filter.category = v === "high" ? "" : v; t.go("Ticket queue"); };
+    const flow = days("Tickets raised and resolved", "Move over the chart to see a day", d.days, [{ name: "Raised", key: "raised", tone: "violet" }, { name: "Resolved", key: "resolved", tone: "teal" }]);
+    const months = chart("Tickets by month", "Raised each month, with this month so far", d.months.map((m) => ({ label: day(m.month + "-01", { month: "short" }), n: m.raised })), { tone: "violet", heads: ["Month", "Raised"] });
+    const kinds = chart("Unresolved by category", "Pick one to open its tickets", d.categories.filter((c) => c.live).slice(0, 7).map((c) => ({ label: c.category, n: c.live, text: String(c.live) })), { tone: "blue", heads: ["Category", "Unresolved"], pick: (r) => { go(r.label); return ""; } });
+    const urgent = donut("Unresolved by priority", "Pick high to open those tickets", d.priorities.map((x) => ({ label: x.priority, n: x.n, tone: { Urgent: "pink", High: "amber", Medium: "violet", Low: "teal" }[x.priority] })), { unit: "tickets", pick: (x) => go(["High", "Urgent"].includes(x.label) ? "high" : "") });
+    const share = gauge("Resolved so far", "Share of every ticket raised", d.resolved_share, "teal", d.resolve_days == null ? "" : `Half of the tickets closed in the last 30 days took ${plural(d.resolve_days, "day")} or less.`);
+    const t = tabs({ Overview: () => [alerts(d.attention, go, (v) => (v === "devices" ? "See devices" : "Open tickets")), ...customise("it", [["Raised and resolved", flow], ["Unresolved by priority", urgent], ["Unresolved by category", kinds], ["Resolved so far", share], ["Tickets by month", months]])], "Ticket queue": queue, Devices: devices });
+    box.replaceChildren(el("div", { className: "title" }, el("div", {}, el("h1", {}, "IT desk"), fresh())), el("div", { className: "kpis" },
+      kpi({ name: "ticket", tone: "violet", value: d.raised_week.now, label: "raised this week", trend: d.days.slice(-14).map((x) => x.raised), foot: change(d.raised_week) }),
+      kpi({ name: "check", tone: "teal", value: d.resolved_week.now, label: "resolved this week", trend: d.days.slice(-14).map((x) => x.resolved), foot: change(d.resolved_week) }),
+      kpi({ name: "list", tone: "blue", value: d.live, label: "not resolved", foot: `${plural(d.average_age, "day")} average wait`, onclick: () => go("") }),
+      kpi({ name: "alert", tone: "pink", value: d.high, label: "high priority", part: d.live ? d.high / d.live : 0, foot: "Share of the open queue", onclick: () => go("high") }),
+      kpi({ name: "laptop", tone: "amber", value: d.expired, label: "out of warranty", foot: `${d.soon} more within 90 days`, onclick: () => t.go("Devices") })), t.bar, t.body);
     if (section !== "Overview") t.go(section);
   },
   async gaps(box) {
@@ -249,6 +308,7 @@ function gapItem(g) {
 
 // ---------- Navigation ----------
 async function open(view) {
+  $("#quick").hidden = view === "ask";
   document.querySelectorAll(".view").forEach((v) => (v.hidden = v.id !== view));
   document.querySelectorAll("nav button").forEach((b) => (b.dataset.view === view ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
   if (VIEWS[view]) try { await VIEWS[view]($("#" + view)); } catch (e) { $("#" + view).replaceChildren(el("p", {}, e.message)); }
@@ -280,6 +340,12 @@ $("#change").onsubmit = async (e) => {
 document.querySelectorAll("[data-icon]").forEach((b) => b.prepend(icon(b.dataset.icon)));
 document.querySelectorAll("nav button").forEach((b) => (b.onclick = () => { open(b.dataset.view); if (b.dataset.view === "ask" && !busy) startScreen(); }));
 $("#raise").onclick = describe;
+$("#quick").onsubmit = (e) => { e.preventDefault(); const text = e.target.q.value; if (!text.trim() || busy) return; e.target.reset(); open("ask"); if ($(".start")) startScreen(); ask(text); };
+$("#quick-mic").onclick = () => { open("ask"); talk(); };
+// "/" jumps to the question box from anywhere.
+addEventListener("keydown", (e) => { if (e.key === "/" && user && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); ($("#quick").hidden ? $("#text") : $("#quick").q).focus(); } });
+// A page left open overnight moves to the new day.
+document.addEventListener("visibilitychange", async () => { if (document.hidden || !user) return; const now = await api("/config").catch(() => config); if (now.date !== config.date) { config = now; const view = document.querySelector("nav [aria-current]")?.dataset.view; if (view !== "ask") open(view); else if ($(".start")) startScreen(); } });
 $("#new").onclick = () => busy || startScreen();
 $("#form").onsubmit = (e) => { e.preventDefault(); ask($("#text").value); };
 $("#text").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask($("#text").value); } };

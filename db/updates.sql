@@ -2,6 +2,21 @@
 ALTER TABLE answers ADD COLUMN IF NOT EXISTS topic text NOT NULL DEFAULT '';
 ALTER TABLE answers ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'answered';
 
+-- New company data arrives every day (staffdesk/daily.py). Dates follow Indian time.
+ALTER DATABASE staffdesk SET timezone = 'Asia/Kolkata';
+SET timezone = 'Asia/Kolkata';
+CREATE TABLE IF NOT EXISTS company_days (day date PRIMARY KEY, added_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS question_counts (day date, topic text, asked int NOT NULL, missed int NOT NULL, PRIMARY KEY (day, topic));
+GRANT SELECT ON question_counts, company_days TO staffdesk_app;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS resolved_at timestamptz;
+CREATE OR REPLACE FUNCTION note_resolved() RETURNS trigger LANGUAGE plpgsql AS
+  $$ BEGIN
+       IF NEW.status <> 'resolved' THEN NEW.resolved_at := NULL;
+       ELSIF OLD.status <> 'resolved' THEN NEW.resolved_at := coalesce(NEW.resolved_at, now()); END IF;
+       RETURN NEW;
+     END $$;
+CREATE OR REPLACE TRIGGER ticket_resolved BEFORE UPDATE ON tickets FOR EACH ROW EXECUTE FUNCTION note_resolved();
+
 -- HR sees ticket totals, never what a person wrote.
 CREATE OR REPLACE FUNCTION ticket_totals(since date) RETURNS TABLE (category text, raised int, still_open int)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS
@@ -11,9 +26,10 @@ REVOKE EXECUTE ON FUNCTION ticket_totals(date) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION ticket_totals(date) TO staffdesk_mcp;
 
 -- IT staff work the ticket queue: they see who raised a ticket and may change its status, nothing else.
-CREATE OR REPLACE FUNCTION ticket_queue() RETURNS TABLE (id int, subject text, description text, category text, priority text, status text, created date, name text, team text)
+DROP FUNCTION IF EXISTS ticket_queue();
+CREATE FUNCTION ticket_queue() RETURNS TABLE (id int, subject text, description text, category text, priority text, status text, created date, resolved date, name text, team text)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS
-  $$ SELECT t.id, t.subject, t.description, t.category, t.priority, t.status, t.created_at::date, e.name, e.team
+  $$ SELECT t.id, t.subject, t.description, t.category, t.priority, t.status, t.created_at::date, t.resolved_at::date, e.name, e.team
      FROM tickets t JOIN employees e USING (emp_id) WHERE my_role() = 'it' $$;
 CREATE OR REPLACE FUNCTION device_list() RETURNS TABLE (asset_tag text, kind text, model text, assigned_on date, warranty_until date, name text, team text)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS

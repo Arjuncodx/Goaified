@@ -6,13 +6,14 @@ export function el(tag, props = {}, ...kids) {
   return n;
 }
 const NS = "http://www.w3.org/2000/svg";
-function svg(tag, attrs, ...kids) {
+export function svg(tag, attrs, ...kids) {
   const n = document.createElementNS(NS, tag);
   for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
   n.append(...kids);
   return n;
 }
 const ICONS = {
+  mic: "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4", left: "M15 5l-7 7 7 7", right: "M9 5l7 7-7 7", wallet: "M4 7h15v12H4zM4 7l11-3v3M15 13h1",
   home: "M4 11 12 4l8 7v9h-5v-6H9v6H4z", list: "M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1", chart: "M4 20V10M10 20V4M16 20v-7M21 20H3",
   gap: "M6 3h9l4 4v14H6zM10 11a2 2 0 1 1 3 1.7c-.7.4-1 .800-1 1.5M12 17.5v.1", wrench: "M14.5 6a4 4 0 0 1 5-1l-3 3 1.5 1.5 3-3a4 4 0 0 1-5.5 5L8 19a2 2 0 0 1-3-3l7.5-7.5a4 4 0 0 1 2-2.5z",
   shield: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4", ticket: "M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4zM14 7v10", calendar: "M5 6h14v14H5zM5 10h14M9 3v4M15 3v4",
@@ -28,17 +29,15 @@ export const span = (a, b) => (a === b ? day(a) : `${day(a)} to ${day(b)}`);
 export const capital = (s) => s[0].toUpperCase() + s.slice(1);
 export const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
-export function ring(value, max, label, note, size = 92) {
+export function ring(value, max, label, note, tone = "violet", size = 96) {
   const r = 40, around = 2 * Math.PI * r, part = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
   const arc = svg("circle", { cx: 50, cy: 50, r, class: "arc", "stroke-dasharray": `${part * around} ${around}`, transform: "rotate(-90 50 50)" });
   if (!part) arc.remove();
   const text = svg("text", { x: 50, y: 51, class: "ring-value" }); text.textContent = label;
   const chart = svg("svg", { viewBox: "0 0 100 100", width: size, height: size, role: "img", "aria-label": `${label} ${note}` }, svg("circle", { cx: 50, cy: 50, r, class: "track" }), part ? arc : "", text);
-  return el("div", { className: "ring" }, chart, el("span", {}, note));
+  return el("div", { className: "ring " + tone }, chart, el("span", {}, note));
 }
-export function tile({ name, tone = "green", value, label, onclick, title }) {
-  return el(onclick ? "button" : "div", { className: "tile", ...(onclick && { onclick }), ...(title && { title }) }, el("span", { className: "dot " + tone }, icon(name)), el("span", {}, el("b", {}, String(value)), el("small", {}, label)));
-}
+export const LEAVE_TONE = { annual: "violet", casual: "amber", sick: "teal" };
 export function segmented(names, current, pick, label) {
   const box = el("div", { className: "segmented", role: "group", "aria-label": label });
   const draw = (now) => box.replaceChildren(...names.map((n) => el("button", { type: "button", "aria-pressed": String(n === now), onclick: () => { draw(n); pick(n); } }, n)));
@@ -70,12 +69,12 @@ function lineView(rows, max, pick) {
   });
   return s;
 }
-export function chart(title, note, rows, { views = ["Bars", "Table"], max, heads = ["Name", "Value"], pick } = {}) {
+export function chart(title, note, rows, { views = ["Bars", "Table"], max, heads = ["Name", "Value"], pick, tone = "violet" } = {}) {
   const body = el("div"), out = el("div", { role: "status", className: "picked" });
   const chosen = pick && ((r) => out.replaceChildren(...[pick(r)].flat()));
   const draw = (v) => body.replaceChildren(!rows.length ? el("p", { className: "muted" }, "Nothing to show yet.") : v === "Table" ? table(heads, rows.map((r) => [r.label, r.text ?? r.n])) : v === "Line" ? lineView(rows, max, chosen) : barView(rows, max, chosen));
   draw(views[0]);
-  return el("section", { className: "panel" }, el("div", { className: "head" }, el("div", {}, el("h2", {}, title), el("p", { className: "muted" }, note)), rows.length ? segmented(views, views[0], draw, "Show as") : ""), body, out);
+  return el("section", { className: "panel tone " + tone }, el("div", { className: "head" }, el("div", {}, el("h2", {}, title), el("p", { className: "muted" }, note)), rows.length ? segmented(views, views[0], draw, "Show as") : ""), body, out);
 }
 export function tabs(items) {
   const body = el("div"), names = Object.keys(items), go = (n) => body.replaceChildren(...[items[n]()].flat());
@@ -97,7 +96,7 @@ export function visual(v, { ask, today, fixed }) {
   const views = {
     balances() {
       const body = el("div"), draw = (as) => body.replaceChildren(as === "Table" ? table(["Type", "Given", "Used", "Left"], v.items.map((b) => [capital(b.leave_type), b.entitled, b.used, b.left]))
-        : el("div", { className: "rings" }, v.items.map((b) => ring(b.left, b.entitled, String(b.left), `${capital(b.leave_type)}, of ${b.entitled}`))));
+        : el("div", { className: "rings" }, v.items.map((b) => ring(b.left, b.entitled, String(b.left), `${capital(b.leave_type)}, of ${b.entitled}`, LEAVE_TONE[b.leave_type]))));
       draw("Rings");
       return [el("div", { className: "head" }, el("h3", {}, v.who ? `Leave left for ${v.who}` : "Leave you have left"), segmented(["Rings", "Table"], "Rings", draw, "Show as")), body];
     },

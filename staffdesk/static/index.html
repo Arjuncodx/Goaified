@@ -49,6 +49,12 @@
     <div class="account"><button class="link" id="change-open">Change password</button><button class="link" id="signout">Sign out</button></div></div>
 </header>
 <main>
+  <form id="quick" hidden>
+    <label for="quick-text" class="sr">Your question</label>
+    <input id="quick-text" name="q" maxlength="1000" autocomplete="off" placeholder="Ask anything about HR or IT">
+    <button type="button" id="quick-mic" class="quiet" data-icon="mic" aria-label="Speak"></button>
+    <button>Ask</button>
+  </form>
   <section id="ask" class="view">
     <div class="talk">
       <div id="bar" hidden><button id="new" class="link">Back to home</button></div>
@@ -63,7 +69,7 @@
         <div class="box">
           <label for="text" class="sr">Your question</label>
           <textarea id="text" rows="1" maxlength="1000" placeholder="Ask anything about HR or IT"></textarea>
-          <button type="button" id="mic" class="quiet" >Speak</button>
+          <button type="button" id="mic" class="quiet" data-icon="mic">Speak</button>
           <button type="submit" id="send">Ask</button>
         </div>
         <p id="hint" class="hint" role="status"></p>

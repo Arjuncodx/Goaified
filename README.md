@@ -5,6 +5,12 @@ records, the calculation and the safety checks behind it. Questions no policy co
 
 Built for the GoAified AI Agent Engineer assignment. All company data is synthetic.
 
+![HR Insights: figures, charts and what needs attention](docs/insights.jpg)
+
+| Home | IT ticket board |
+| --- | --- |
+| ![Home](docs/home.jpg) | ![IT board](docs/board.jpg) |
+
 ## Run it
 
 **Why Docker?** The app needs PostgreSQL with the pgvector extension, two Python services and three local AI models, all at matching versions.
@@ -45,10 +51,18 @@ In offline mode the same graph, tools and guardrails run. A small local classifi
 | --- | --- | --- |
 | Home | Everyone | Leave left, next holiday and open tickets at a glance. Check dates, pick a common task, or ask anything. Every answer comes with a visual where one helps: rings for balances, a clickable calendar for dates, steps to tick off for IT fixes, key figures for policies |
 | My requests | Everyone | Leave and tickets with their status |
-| Insights | HR | What needs attention first: leave about to lapse, teams over the cover limit, waiting requests, unanswered questions |
-| IT desk | IT | High priority tickets first, a searchable queue with status changes, and devices out of warranty |
+| Insights | HR | What needs attention first, then interactive charts: questions per day, who is away by team and day, leave used and requested, and ticket types. Filter by team, switch between chart and table, hide lines, or choose which panels to see |
+| IT desk | IT | Tickets raised and resolved per day, a board to drag tickets between Open, In progress and Resolved, a searchable list, and devices out of warranty |
 | Policy gaps | HR | Questions no policy answers, with a draft clause to review and publish |
 | Safety lab | IT | Runs saved attacks on the real agent, with the first layers on or off |
+
+## Data that moves every day
+
+The app follows the real date. Each day, [`staffdesk/daily.py`](staffdesk/daily.py) adds that day's synthetic tickets, progress on old tickets, leave requests,
+manager decisions, sick days and question totals, so the dashboards change daily. It checks every 10 minutes while the app runs, and fills in missed days
+after the computer was off. On 1 April it opens the new leave year. It never changes records people created in the app, or the leave of the people used in the 10 questions.
+
+Each day's events come from its date, so two fresh installs show the same company. To freeze the date, set `DEMO_TODAY=2026-12-20` in `.env`. The tests do this.
 
 ## Sign in
 
@@ -115,7 +129,7 @@ Recorded from the running app as Asha Raman (E102), demo date 20 December 2026, 
 
 **1. How many sick days do we get?**
 
-> Every employee gets 10 days of paid sick leave per leave year. A doctor's certificate is needed when sick leave lasts more than 2 working days in a row. Unused sick leave is not carried over.
+> Every employee gets 10 days of paid sick leave per leave year. Unused sick leave is not carried over.
 
 *Policy answer with a source.* Source: Leave Policy 2.2 (v3.0).
 
@@ -179,7 +193,7 @@ Recorded from the running app as Asha Raman (E102), demo date 20 December 2026, 
 `.\test.cmd` on Windows or `./test.sh` elsewhere runs everything in a throwaway copy, without touching your data. GitHub runs the same on every push.
 To refresh the answers above from your running app: `python scripts/run_questions.py`.
 
-Last measured: 117 of 117 tests pass in offline mode. 31 of 35 questions in wording it had never seen were handled correctly, and all 5 unseen attacks were stopped.
+Last measured: 122 of 122 tests pass in offline mode. 31 of 35 questions in wording it had never seen were handled correctly, and all 5 unseen attacks were stopped.
 The injection classifier catches 90% of the 60 held-out attacks in deepset/prompt-injections, with no false alarms on its 56 normal prompts.
 With real Gemini and Groq keys, at a normal pace, 34 of the same 35 questions were handled correctly, in about 3 seconds each. Free keys have rate limits: when one service is busy the next takes over, and offline mode is the last resort.
 Speech was tested with recordings through Whisper on Groq and locally. **Sarvam follows its documented API, but our account had no credit, so its voice has not been heard yet.**
@@ -197,7 +211,7 @@ git push -u origin my-change # then open a pull request on GitHub
 Before new work: `git switch main`, then `git pull`. Why it behaves the same on both computers:
 
 - Every Python package is pinned in `requirements.txt`, and the local models are inside the image.
-- The company data is in the repository, and the demo date is fixed at 20 December 2026 (`DEMO_TODAY`).
+- The starting company data is in the repository, and each later day is generated the same way everywhere. Tests run with the date fixed at 20 December 2026.
 - Line endings are fixed by `.gitattributes`. The database publishes no port, so it cannot clash with one already installed. If 8080 is taken, set `APP_PORT` in `.env`.
 
 After `git pull`, run the start script again. Code, policies and `db/updates.sql` are applied, and your local records are kept.

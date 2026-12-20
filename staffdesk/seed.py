@@ -12,6 +12,7 @@ from psycopg.conninfo import conninfo_to_dict
 
 from .auth import hash_password
 from .config import ROOT, settings
+from .daily import catch_up
 from .models import embed
 
 
@@ -57,6 +58,7 @@ def seed() -> None:
         db.execute((ROOT / "db" / "updates.sql").read_text(encoding="utf-8"))
         create_accounts(db, s.demo_password)
         load_policies(db)
+        print(f"Added {catch_up(db, s.today())} new day(s) of company data.")
 
 
 def load_company(db) -> None:

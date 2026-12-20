@@ -223,9 +223,9 @@ async def home(user=Depends(me)):
     """What a person most often wants to know, before they ask."""
     today = settings().today()
     bal, leave, tickets, hols = await call_tools(user["emp_id"], [("get_leave_balance", {"leave_year": agent.leave_year(today)}), ("list_leave_requests", {}),
-        ("list_tickets", {}), ("list_holidays", {"start": str(today), "end": str(today + timedelta(days=200))})])
+        ("list_tickets", {}), ("list_holidays", {"start": str(today), "end": str(today + timedelta(days=365))})])
     nxt = sorted((r for r in leave["requests"] if r["end_date"] >= str(today) and r["status"] in ("approved", "pending")), key=lambda r: r["start_date"])
-    return {"today": str(today), "tickets": tickets["tickets"][:3], "requests": leave["requests"][:3], "balances": bal["balances"], "next_leave": nxt[0] if nxt else None, "next_holiday": hols["holidays"][0] if hols["holidays"] else None,
+    return {"today": str(today), "tickets": tickets["tickets"][:3], "requests": leave["requests"], "holidays": hols["holidays"], "balances": bal["balances"], "next_leave": nxt[0] if nxt else None, "next_holiday": hols["holidays"][0] if hols["holidays"] else None,
             "open_tickets": sum(t["status"] == "open" for t in tickets["tickets"])}
 
 

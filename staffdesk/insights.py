@@ -40,14 +40,29 @@ def clashes(upcoming: list[dict], limit: int) -> list[dict]:
     return sorted(worst.values(), key=lambda c: -c["away"])
 
 
+def heat(upcoming: list[dict], teams: list[str], today: date, count: int = 10) -> dict:
+    """Who is away from each team on each of the next working days."""
+    days = [d for i in range(count * 2) if (d := today + timedelta(i)).weekday() < 5][:count]
+    away = lambda t, d: sorted({r["name"] for r in upcoming if r["team"] == t and r["start_date"] <= str(d) <= r["end_date"]})
+    return {"days": [str(d) for d in days], "rows": [{"team": t, "names": [away(t, d) for d in days]} for t in teams]}
+
+
+def week_change(by_day: dict[str, int], today: date) -> dict:
+    """The last 7 days against the 7 before."""
+    count = lambda a, b: sum(by_day.get(str(today - timedelta(i)), 0) for i in range(a, b))
+    return {"now": count(0, 7), "before": count(7, 14)}
+
+
 async def build(pool, emp_id: str, today: date, team: str | None = None) -> dict:
     rules = {k: v for c in await rule_clauses(pool, today, ["carry_over_limit", "team_limit"]) for k, v in c["rules"].items()}
     data = (await call_tools(emp_id, [("get_hr_insights", {"today": str(today), "carry_over_limit": rules["carry_over_limit"]})]))[0]
     all_teams = sorted({p["team"] for p in data["people"]})
     if team:
-        data = {k: [r for r in v if r["team"] == team] if k != "tickets" else v for k, v in data.items()}
+        data = {k: [r for r in v if r["team"] == team] if k not in ("tickets", "recent") else v for k, v in data.items()}
     async with pool.connection() as db:
-        asked = await (await db.execute("SELECT topic, status, count(*)::int AS n FROM answers WHERE topic <> '' GROUP BY 1, 2")).fetchall()
+        asked = await (await db.execute("""SELECT topic, status, least(created_at::date, %(t)s) AS day, count(*)::int AS n FROM answers WHERE topic <> '' AND created_at::date > %(t)s::date - 30 GROUP BY 1, 2, 3
+            UNION ALL SELECT topic, 'answered', day, asked - missed FROM question_counts WHERE day > %(t)s::date - 30 AND day <= %(t)s
+            UNION ALL SELECT topic, 'unknown', day, missed FROM question_counts WHERE day > %(t)s::date - 30 AND day <= %(t)s""", {"t": today})).fetchall()
         gaps = await (await db.execute("SELECT count(*)::int AS n FROM gaps WHERE status='open'")).fetchone()
     ends = date(today.year + (today.month >= 4), 3, 31)
     risk, waiting = data["at_risk"], [r for r in data["upcoming"] if r["status"] == "pending"]
@@ -75,9 +90,17 @@ async def build(pool, emp_id: str, today: date, team: str | None = None) -> dict
         topics[name(a["topic"])] = topics.get(name(a["topic"]), 0) + a["n"]
     in_scope = [a for a in asked if a["status"] not in ("blocked", "refused")]
     total = sum(a["n"] for a in in_scope)
+    trend = {str(today - timedelta(i)): {"day": str(today - timedelta(i)), "asked": 0, "answered": 0} for i in range(29, -1, -1)}
+    for a in in_scope:
+        trend[str(a["day"])]["asked"] += a["n"]; trend[str(a["day"])]["answered"] += a["n"] if a["status"] != "unknown" else 0
+    kinds, requested = {}, {}
+    for r in data["recent"]:
+        kinds[r["leave_type"]] = kinds.get(r["leave_type"], 0) + r["n"]; requested[r["day"]] = requested.get(r["day"], 0) + r["n"]
     entitled, used = sum(p["entitled"] for p in data["people"]), sum(p["used"] for p in data["people"])
     ahead = weeks(data["upcoming"], today)
-    return {"team": team, "all_teams": all_teams, "people": len(data["people"]), "used_share": round(100 * used / entitled) if entitled else 0, "away_next_week": ahead[0]["away"], "no_leave_left": len(empty), "attention": attention, "risk": risk, "waiting": waiting, "weeks": ahead, "tickets": data["tickets"],
+    return {"trend": list(trend.values()), "questions_week": week_change({d: v["asked"] for d, v in trend.items()}, today), "requests_week": week_change(requested, today),
+            "leave_kinds": [{"kind": k, "n": n} for k, n in sorted(kinds.items(), key=lambda x: -x[1])], "heat": heat(data["upcoming"], [team] if team else all_teams, today), "team_limit": rules["team_limit"],
+            "team": team, "all_teams": all_teams, "people": len(data["people"]), "used_share": round(100 * used / entitled) if entitled else 0, "away_next_week": ahead[0]["away"], "no_leave_left": len(empty), "attention": attention, "risk": risk, "waiting": waiting, "weeks": ahead, "tickets": data["tickets"],
             "teams": sorted(({**t, "share": round(100 * t["used"] / t["entitled"])} for t in teams.values() if t["entitled"]), key=lambda t: -t["share"]),
             "topics": sorted(({"topic": k, "n": n} for k, n in topics.items()), key=lambda x: -x["n"]),
             "questions": total, "unanswered": sum(a["n"] for a in in_scope if a["status"] == "unknown"), "gaps": gaps["n"]}
@@ -102,6 +125,10 @@ async def it_desk(emp_id: str, today: date) -> dict:
         k = kinds.setdefault(t["category"], {"category": t["category"], "raised": 0, "live": 0})
         k["raised"] += 1; k["live"] += t["status"] != "resolved"
     kinds_sorted = sorted(kinds.values(), key=lambda k: (-k["live"], -k["raised"]))
+    on = lambda key, d: sum(t[key] == str(d) for t in tickets)
+    days = [{"day": str(d), "raised": on("created", d), "resolved": on("resolved", d)} for i in range(29, -1, -1) if (d := today - timedelta(i))]
+    fixed = sorted((date.fromisoformat(t["resolved"]) - date.fromisoformat(t["created"])).days for t in tickets if t["resolved"] and t["resolved"] > str(today - timedelta(30)))
+    levels = [{"priority": p, "n": sum(t["priority"] == p for t in live)} for p in ("Urgent", "High", "Medium", "Low")]
     attention = []
     if urgent:
         attention.append({"title": f"{len(urgent)} high priority ticket{'s are' if len(urgent) != 1 else ' is'} not resolved", "detail": f"The oldest has waited {urgent[0]['age']} days: {urgent[0]['subject'][:80]}", "view": "high"})
@@ -109,6 +136,8 @@ async def it_desk(emp_id: str, today: date) -> dict:
         attention.append({"title": f"{kinds_sorted[0]['category']} has the most unresolved tickets", "detail": f"{kinds_sorted[0]['live']} of {len(live)}. Look for one cause behind several.", "view": kinds_sorted[0]["category"]})
     if expired:
         attention.append({"title": f"{len(expired)} device{'s are' if len(expired) != 1 else ' is'} out of warranty", "detail": f"{len(soon)} more will follow within 90 days.", "view": "devices"})
-    return {"tickets": tickets, "live": len(live), "high": len(urgent), "resolved_share": round(100 * (len(tickets) - len(live)) / len(tickets)) if tickets else 0,
+    return {"days": days, "priorities": [x for x in levels if x["n"]], "resolve_days": fixed[len(fixed) // 2] if fixed else None,
+            "raised_week": week_change({x["day"]: x["raised"] for x in days}, today), "resolved_week": week_change({x["day"]: x["resolved"] for x in days}, today),
+            "tickets": tickets, "live": len(live), "high": len(urgent), "resolved_share": round(100 * (len(tickets) - len(live)) / len(tickets)) if tickets else 0,
             "average_age": round(sum(t["age"] for t in live) / len(live)) if live else 0, "expired": len(expired), "soon": len(soon),
             "devices": [{**d, "expired": d["warranty_until"] < str(today)} for d in expired + soon], "months": months, "categories": kinds_sorted, "attention": attention}

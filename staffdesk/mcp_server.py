@@ -117,6 +117,7 @@ async def get_hr_insights(today: date, carry_over_limit: int) -> dict:
                 WHERE b.leave_type='annual' AND b.leave_year=%(year)s AND b.entitled-b.used > %(limit)s ORDER BY 3 DESC, name""", {"limit": carry_over_limit, "year": year}),
             "upcoming": await rows(db, """SELECT e.name, e.team, r.start_date, r.end_date, r.days::float, r.status FROM leave_requests r JOIN employees e USING (emp_id)
                 WHERE r.status IN ('approved','pending') AND r.end_date >= %s ORDER BY r.start_date, e.name LIMIT 200""", [today]),
+            "recent": await rows(db, "SELECT created_at::date AS day, leave_type, count(*)::int AS n FROM leave_requests WHERE created_at::date BETWEEN %s AND %s GROUP BY 1, 2 ORDER BY 1", [today - timedelta(days=29), today]),
             "tickets": await rows(db, "SELECT * FROM ticket_totals(%s)", [today - timedelta(days=90)])}
 
 
@@ -126,7 +127,7 @@ async def get_it_desk() -> dict:
     async with records() as (db, _):
         if (await rows(db, "SELECT my_role() AS role"))[0]["role"] != "it":
             raise ToolError("Only IT can see the ticket queue.")
-        return {"tickets": await rows(db, "SELECT * FROM ticket_queue() ORDER BY created DESC, id DESC LIMIT 500"),
+        return {"tickets": await rows(db, "SELECT * FROM ticket_queue() ORDER BY status = 'resolved', created DESC, id DESC LIMIT 1000"),
                 "devices": await rows(db, "SELECT * FROM device_list() ORDER BY warranty_until, asset_tag")}
 
 

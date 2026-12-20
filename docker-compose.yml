@@ -11,7 +11,7 @@ x-service: &service
     MCP_DB_URL: postgresql://staffdesk_mcp:${DB_PASSWORD:-local-only}@db:5432/staffdesk
     MCP_URL: http://mcp:8001/mcp
     JWT_SECRET: ${JWT_SECRET:-local-development-secret-change-before-hosting}
-    DEMO_TODAY: ${DEMO_TODAY:-2026-12-20}
+    DEMO_TODAY: ${DEMO_TODAY:-real}
     DEMO_PASSWORD: ${DEMO_PASSWORD:-Nilgiri-demo-2026}
 
 services:
@@ -39,6 +39,12 @@ services:
     command: python -m staffdesk.seed
     depends_on: { db: { condition: service_healthy } }
 
+  # Adds each new day's tickets, leave and questions, also while the app stays on.
+  daily:
+    <<: *service
+    command: python -m staffdesk.daily
+    depends_on: { setup: { condition: service_completed_successfully } }
+
   mcp:
     <<: *service
     environment:
@@ -60,7 +66,7 @@ services:
       APP_DB_URL: postgresql://staffdesk_app:${DB_PASSWORD:-local-only}@db:5432/staffdesk
       MCP_URL: http://mcp:8001/mcp
       JWT_SECRET: ${JWT_SECRET:-local-development-secret-change-before-hosting}
-      DEMO_TODAY: ${DEMO_TODAY:-2026-12-20}
+      DEMO_TODAY: ${DEMO_TODAY:-real}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
       GROQ_API_KEY: ${GROQ_API_KEY:-}

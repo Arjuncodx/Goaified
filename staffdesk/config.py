@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 
@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     jwt_secret: str = "local-development-secret-change-before-hosting"
     # First password of every invented employee. Used only when an account is created.
     demo_password: str = "Nilgiri-demo-2026"
-    # A fixed "today" keeps the demo data and the documented answers identical on every computer.
+    # A fixed "today" freezes the demo data. Tests use it; by default the app follows the real date.
     demo_today: date | None = None
     models_dir: str = str(ROOT / ".models")
 
@@ -39,7 +39,7 @@ class Settings(BaseSettings):
         return None if v in ("", "real") else v
 
     def today(self) -> date:
-        return self.demo_today or date.today()
+        return self.demo_today or datetime.now(timezone(timedelta(hours=5, minutes=30))).date()  # Indian time
 
 
 @lru_cache
