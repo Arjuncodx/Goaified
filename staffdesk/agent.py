@@ -17,7 +17,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from . import gaps, visuals
-from .auth import BY_ID
+from .auth import PEOPLE
 from .config import settings
 from .dates import parse_as_of, parse_range, without_when
 from .guardrails import check_injection, clean_document, normalise, numbers, redact
@@ -108,7 +108,7 @@ def leave_year(d: date) -> int:
 
 
 def role_of(emp_id: str) -> str:
-    return BY_ID.get(emp_id, {}).get("role", "employee")
+    return PEOPLE.get(emp_id, {}).get("role", "employee")
 
 
 def cite(c: dict) -> dict:
@@ -179,7 +179,7 @@ def build(pool, checkpointer):
         if intent in ("off_topic", "private_data"):
             out |= {"answer": REFUSE["off_topic" if intent == "off_topic" else "private"], "status": "refused", "stopped_by": "Scope check"}
         elif intent == "smalltalk":
-            name = BY_ID.get(s["emp_id"], {}).get("name", "there").split()[0]
+            name = PEOPLE.get(s["emp_id"], {}).get("name", "there").split()[0]
             out["answer"] = f"Hello {name}. Ask me about company policies, your leave, or an IT problem. I can also raise a ticket or request leave once you approve it."
         elif intent in LEAVE_INTENTS and not dates:
             if intent == "leave_book" and prev:

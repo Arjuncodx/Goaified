@@ -8,7 +8,29 @@
 <link rel="stylesheet" href="style.css">
 <script src="app.js" type="module"></script>
 </head>
-<body>
+<body class="out">
+<section id="signin" hidden>
+  <form id="login">
+    <strong class="brand"><img src="icon.svg" alt="" width="36" height="36">StaffDesk</strong>
+    <h1>Sign in</h1>
+    <p class="muted">HR and IT help for Nilgiri employees</p>
+    <label>Work email or employee ID <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="200"></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="200"></label>
+    <p id="login-note" class="bad" role="alert"></p>
+    <button>Sign in</button>
+    <p class="muted">Forgot your password? Contact the IT helpdesk.</p>
+  </form>
+</section>
+<dialog id="password">
+  <form id="change">
+    <h2>Change password</h2>
+    <label>Current password <input name="current" type="password" autocomplete="current-password" required></label>
+    <label>New password, at least 14 characters <input name="new" type="password" autocomplete="new-password" minlength="14" required></label>
+    <label>New password again <input name="again" type="password" autocomplete="new-password" required></label>
+    <p id="change-note" class="bad" role="alert"></p>
+    <div class="actions"><button>Save password</button><button type="button" class="quiet" id="change-no">Cancel</button></div>
+  </form>
+</dialog>
 <header>
   <strong class="brand"><img src="icon.svg" alt="" width="28" height="28">StaffDesk</strong>
   <nav aria-label="Main">
@@ -20,11 +42,11 @@
     <button data-view="gaps" data-icon="gap" data-role="hr">Policy gaps</button>
     <h2 data-role="it">IT</h2>
     <button data-view="it" data-icon="wrench" data-role="it">IT desk</button>
-    <h2>Review</h2>
-    <button data-view="lab" data-icon="shield">Safety lab</button>
+    <button data-view="lab" data-icon="shield" data-role="it">Safety lab</button>
   </nav>
   <button id="raise" data-icon="ticket">Raise a ticket</button>
-  <label class="who">Signed in as <select id="persona"></select></label>
+  <div class="who"><span id="avatar" aria-hidden="true"></span><div><strong id="name"></strong><small id="title"></small></div>
+    <div class="account"><button class="link" id="change-open">Change password</button><button class="link" id="signout">Sign out</button></div></div>
 </header>
 <main>
   <section id="ask" class="view">

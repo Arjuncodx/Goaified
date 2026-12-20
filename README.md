@@ -7,6 +7,9 @@ Built for the GoAified AI Agent Engineer assignment. All company data is synthet
 
 ## Run it
 
+**Why Docker?** The app needs PostgreSQL with the pgvector extension, two Python services and three local AI models, all at matching versions.
+Docker installs and starts them together, the same way on every computer. The assignment also asks for a `docker-compose.yml`.
+
 You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) and Git. Nothing else, and no API keys.
 
 | Computer | Command |
@@ -45,9 +48,42 @@ In offline mode the same graph, tools and guardrails run. A small local classifi
 | Insights | HR | What needs attention first: leave about to lapse, teams over the cover limit, waiting requests, unanswered questions |
 | IT desk | IT | High priority tickets first, a searchable queue with status changes, and devices out of warranty |
 | Policy gaps | HR | Questions no policy answers, with a draft clause to review and publish |
-| Safety lab | Reviewers | Runs saved attacks on the real agent, with the first layers on or off |
+| Safety lab | IT | Runs saved attacks on the real agent, with the first layers on or off |
 
-Switch person with the menu at the bottom left. There are no passwords, because this is a demo.
+## Sign in
+
+Everyone signs in with a work email or employee ID, and a password. What they see depends on their role in the database.
+
+| Username | Who | What they get |
+| --- | --- | --- |
+| `asha.raman@nilgiri.example` | Asha Raman, Software Engineer | Her own leave, tickets and devices |
+| `ritu.saxena@nilgiri.example` | Ritu Saxena, QA Engineer | The same. She has no annual leave left |
+| `meera.nair@nilgiri.example` | Meera Nair, HR Manager | Also Insights and Policy gaps |
+| `joseph.mathew@nilgiri.example` | Joseph Mathew, IT Support Lead | Also the IT desk and Safety lab |
+
+These people are invented. Every account starts with the demo password in [`.env.example`](.env.example), and each person can change theirs.
+Passwords are stored as salted scrypt hashes. Five wrong tries lock an account for 5 minutes. Signing out ends the session on the server.
+
+## Where the data is
+
+**Nilgiri is an invented company.** No real company's database is used. The starting data is in this repository: [`data/company`](data/company) holds
+the employees, leave, devices and tickets as CSV files, and [`data/policies`](data/policies) holds the HR and IT policies. [Where each file came from](data/README.md).
+
+On the first start, [`staffdesk/seed.py`](staffdesk/seed.py) loads those files into a PostgreSQL 18 database on your own computer, in the Docker volume `staffdesk_data`.
+From then on the app reads and writes the database, not the files. Each computer has its own copy, so a ticket you raise does not appear on a colleague's computer.
+
+| Who reads it | What it can reach |
+| --- | --- |
+| Web service and agent (`staffdesk_app`) | Policies, policy gaps, saved answers. No employee table |
+| MCP server (`staffdesk_mcp`) | Employee records, only the rows the signed-in person may see. Never salaries or passwords |
+| You, as the owner | Everything, with the command below |
+
+```
+docker compose exec db psql -U postgres -d staffdesk -c "\dt"
+docker compose exec db psql -U postgres -d staffdesk -c "SELECT * FROM leave_balances WHERE emp_id = 'E102'"
+```
+
+To use a real company's data, replace the CSV files with an export that has the same columns, or point the database addresses in `docker-compose.yml` at its PostgreSQL server.
 
 ## How it works
 
@@ -142,7 +178,7 @@ Recorded from the running app as Asha Raman (E102), demo date 20 December 2026, 
 `.\test.cmd` on Windows or `./test.sh` elsewhere runs everything in a throwaway copy, without touching your data. GitHub runs the same on every push.
 To refresh the answers above from your running app: `python scripts/run_questions.py`.
 
-Last measured: 94 of 94 tests pass in offline mode. 31 of 35 questions in wording it had never seen were handled correctly, and all 5 unseen attacks were stopped.
+Last measured: 104 of 104 tests pass in offline mode. 31 of 35 questions in wording it had never seen were handled correctly, and all 5 unseen attacks were stopped.
 The injection classifier catches 90% of the 60 held-out attacks in deepset/prompt-injections, with no false alarms on its 56 normal prompts.
 The model path was tested with a small local model (phi3). **Gemini, Groq and Sarvam follow their documented APIs but have not been tested with real keys yet.**
 
@@ -170,7 +206,7 @@ Never commit `.env`. To add a package, edit `requirements.in` and run the comman
 
 ## Limits
 
-- Sign-in is a demo menu. Use company single sign-on, and change `JWT_SECRET` and `DB_PASSWORD`, before hosting it.
+- Before hosting it: use HTTPS and company single sign-on, and change `JWT_SECRET`, `DB_PASSWORD` and `DEMO_PASSWORD`. All demo accounts share one first password.
 - No system stops every prompt injection. Our classifier misses about 1 in 10 attacks in its held-out set, which is why the database and approval layers do not depend on it.
 - Offline mode handles common wording, not everything. Without Sarvam, speech recognition is English only.
 - Names in free text are not masked, only identifiers such as phone, email, Aadhaar, PAN, card and bank numbers.

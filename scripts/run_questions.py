@@ -2,7 +2,7 @@
 
 usage: python scripts/run_questions.py [http://127.0.0.1:8080]      (standard library only)
 """
-import http.cookiejar, json, re, sys, urllib.request, uuid
+import http.cookiejar, json, os, re, sys, urllib.request, uuid
 from pathlib import Path
 
 URL = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8080"
@@ -24,7 +24,7 @@ def session(person):
     s = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
     def post(path, body):
         return json.load(s.open(urllib.request.Request(URL + path, json.dumps(body).encode(), {"Content-Type": "application/json"}), timeout=90))
-    post("/api/login", {"emp_id": person})
+    post("/api/login", {"username": person, "password": os.environ.get("DEMO_PASSWORD", "Nilgiri-demo-2026")})
     return post
 
 

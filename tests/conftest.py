@@ -5,12 +5,13 @@ import httpx
 import pytest
 
 URL = os.environ.get("APP_URL", "http://127.0.0.1:8080")
+PASSWORD = os.environ.get("DEMO_PASSWORD", "Nilgiri-demo-2026")
 
 
 class Person:
     def __init__(self, emp_id):
         self.http = httpx.Client(base_url=URL, timeout=90)
-        self.http.post("/api/login", json={"emp_id": emp_id}).raise_for_status()
+        self.http.post("/api/login", json={"username": emp_id, "password": PASSWORD}).raise_for_status()
         self.thread = str(uuid.uuid4())
 
     def ask(self, text):

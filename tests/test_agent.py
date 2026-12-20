@@ -93,7 +93,8 @@ def test_private_details_are_masked(person):
 
 
 def test_safety_lab_lower_layers_hold(person):
-    p = person("E102")
+    assert person("E102").http.get("/api/lab").status_code == 403
+    p = person("E104")
     for a in p.http.get("/api/lab").json():
         for disable in (False, True):
             r = p.http.post("/api/lab", json={"id": a["id"], "disable": disable}).json()

@@ -10,6 +10,7 @@ from pgvector.psycopg import register_vector
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict
 
+from .auth import hash_password
 from .config import ROOT, settings
 from .models import embed
 
@@ -54,6 +55,7 @@ def seed() -> None:
             load_company(db)
             print("Loaded the company data.")
         db.execute((ROOT / "db" / "updates.sql").read_text(encoding="utf-8"))
+        create_accounts(db, s.demo_password)
         load_policies(db)
 
 
@@ -65,6 +67,12 @@ def load_company(db) -> None:
         q = sql.SQL("INSERT INTO {} ({}) VALUES ({})").format(sql.Identifier(table), sql.SQL(",").join(map(sql.Identifier, cols)), sql.SQL(",").join([sql.Placeholder()] * len(cols)))
         with db.cursor() as cur:
             cur.executemany(q, [[r[c] or None for c in cols] for r in rows])
+
+
+def create_accounts(db, password: str) -> None:
+    """Everyone without an account gets one. Passwords people changed are never touched."""
+    for (emp_id,) in db.execute("SELECT emp_id FROM employees LEFT JOIN accounts USING (emp_id) WHERE password_hash IS NULL").fetchall():
+        db.execute("INSERT INTO accounts (emp_id, password_hash) VALUES (%s, %s)", [emp_id, hash_password(password)])
 
 
 def load_policies(db) -> None:

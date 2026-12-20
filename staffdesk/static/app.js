@@ -7,6 +7,7 @@ async function api(path, body) {
   const form = body instanceof FormData;
   const r = await fetch("/api" + path, body === undefined ? {} : { method: "POST", body: form ? body : JSON.stringify(body), headers: form ? {} : { "Content-Type": "application/json" } });
   if (r.ok) return r.headers.get("content-type")?.startsWith("audio") ? r.blob() : r.json();
+  if (r.status === 401 && user) location.reload(); // the session ended
   const detail = (await r.json().catch(() => ({}))).detail;
   throw new Error(typeof detail === "string" ? detail : "Something went wrong. Please try again.");
 }
@@ -237,11 +238,30 @@ async function open(view) {
   document.querySelectorAll("nav button").forEach((b) => (b.dataset.view === view ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
   if (VIEWS[view]) try { await VIEWS[view]($("#" + view)); } catch (e) { $("#" + view).replaceChildren(el("p", {}, e.message)); }
 }
-async function signIn(id) {
-  user = await api("/login", { emp_id: id });
+function enter() {
+  document.body.classList.remove("out"); $("#signin").hidden = true;
+  $("#name").textContent = user.name; $("#title").textContent = user.title;
+  $("#avatar").textContent = user.name.split(" ").map((w) => w[0]).join("").slice(0, 2);
   document.querySelectorAll("[data-role]").forEach((b) => (b.hidden = user.role !== b.dataset.role));
   open("ask"); startScreen();
 }
+$("#login").onsubmit = async (e) => {
+  e.preventDefault();
+  const f = e.target, go = f.querySelector("button");
+  go.disabled = true; $("#login-note").textContent = "";
+  try { user = await api("/login", { username: f.username.value, password: f.password.value }); f.reset(); enter(); }
+  catch (err) { $("#login-note").textContent = err.message; f.password.value = ""; f.password.focus(); }
+  go.disabled = false;
+};
+$("#signout").onclick = async () => { await api("/logout", {}).catch(() => {}); location.reload(); };
+$("#change-open").onclick = () => { $("#change").reset(); $("#change-note").textContent = ""; $("#password").showModal(); };
+$("#change-no").onclick = () => $("#password").close();
+$("#change").onsubmit = async (e) => {
+  e.preventDefault();
+  const f = e.target, note = $("#change-note");
+  if (f.new.value !== f.again.value) return (note.textContent = "The two new passwords are different.");
+  try { await api("/password", { current: f.current.value, new: f.new.value }); $("#password").close(); hint("Your password is changed. Other devices were signed out."); } catch (err) { note.textContent = err.message; }
+};
 document.querySelectorAll("[data-icon]").forEach((b) => b.prepend(icon(b.dataset.icon)));
 document.querySelectorAll("nav button").forEach((b) => (b.onclick = () => { open(b.dataset.view); if (b.dataset.view === "ask" && !busy) startScreen(); }));
 $("#raise").onclick = describe;
@@ -250,6 +270,4 @@ $("#form").onsubmit = (e) => { e.preventDefault(); ask($("#text").value); };
 $("#text").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask($("#text").value); } };
 config = await api("/config");
 user = await api("/me").catch(() => null);
-$("#persona").append(...config.personas.map((p) => el("option", { value: p.emp_id, selected: p.emp_id === (user?.emp_id ?? "E102") }, `${p.name} (${p.title})`)));
-$("#persona").onchange = (e) => signIn(e.target.value);
-await signIn($("#persona").value);
+if (user) enter(); else { $("#signin").hidden = false; $("#login").username.focus(); }

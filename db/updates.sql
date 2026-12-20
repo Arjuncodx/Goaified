@@ -24,3 +24,32 @@ GRANT EXECUTE ON FUNCTION ticket_queue(), device_list() TO staffdesk_mcp;
 DROP POLICY IF EXISTS work_ticket ON tickets;
 CREATE POLICY work_ticket ON tickets FOR UPDATE USING (my_role() = 'it') WITH CHECK (status IN ('open', 'in progress', 'resolved'));
 GRANT UPDATE (status) ON tickets TO staffdesk_mcp;
+
+-- Sign-in. Passwords are stored only as salted scrypt hashes, and sessions only as a hash of the browser's cookie.
+CREATE TABLE IF NOT EXISTS accounts (
+  emp_id text PRIMARY KEY REFERENCES employees, password_hash text NOT NULL,
+  failed int NOT NULL DEFAULT 0, locked_until timestamptz, last_sign_in timestamptz);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash text PRIMARY KEY, emp_id text NOT NULL REFERENCES accounts ON DELETE CASCADE, expires_at timestamptz NOT NULL);
+-- The web service has no grant on these tables or on employees. It can only call these functions.
+CREATE OR REPLACE FUNCTION account_for(login text) RETURNS TABLE (emp_id text, password_hash text, locked boolean)
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS
+  $$ SELECT a.emp_id, a.password_hash, coalesce(a.locked_until > now(), false) FROM accounts a JOIN employees e USING (emp_id)
+     WHERE lower(e.email) = lower(trim(login)) OR lower(e.emp_id) = lower(trim(login)) $$;
+CREATE OR REPLACE FUNCTION sign_in_failed(who text) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = public AS
+  $$ UPDATE accounts SET failed = CASE WHEN failed >= 4 THEN 0 ELSE failed + 1 END,
+       locked_until = CASE WHEN failed >= 4 THEN now() + interval '5 minutes' ELSE locked_until END WHERE emp_id = who $$;
+CREATE OR REPLACE FUNCTION start_session(who text, token text, hours int) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = public AS
+  $$ DELETE FROM sessions WHERE expires_at < now();
+     UPDATE accounts SET failed = 0, locked_until = NULL, last_sign_in = now() WHERE emp_id = who;
+     INSERT INTO sessions VALUES (token, who, now() + make_interval(hours => hours)) $$;
+CREATE OR REPLACE FUNCTION session_user_for(token text) RETURNS TABLE (emp_id text, name text, title text, role text)
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS
+  $$ SELECT e.emp_id, e.name, e.title, e.role FROM sessions s JOIN employees e USING (emp_id) WHERE s.token_hash = token AND s.expires_at > now() $$;
+CREATE OR REPLACE FUNCTION end_session(token text) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = public AS
+  $$ DELETE FROM sessions WHERE token_hash = token $$;
+-- A new password signs the person out everywhere else.
+CREATE OR REPLACE FUNCTION set_password(who text, new_hash text, keep text) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = public AS
+  $$ UPDATE accounts SET password_hash = new_hash WHERE emp_id = who; DELETE FROM sessions WHERE emp_id = who AND token_hash <> keep $$;
+REVOKE EXECUTE ON FUNCTION account_for(text), sign_in_failed(text), start_session(text, text, int), session_user_for(text), end_session(text), set_password(text, text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION account_for(text), sign_in_failed(text), start_session(text, text, int), session_user_for(text), end_session(text), set_password(text, text, text) TO staffdesk_app;

@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     mcp_db_url: str = "postgresql://staffdesk_mcp:local-only@localhost:5432/staffdesk"
     mcp_url: str = "http://localhost:8001/mcp"
     jwt_secret: str = "local-development-secret-change-before-hosting"
+    # First password of every invented employee. Used only when an account is created.
+    demo_password: str = "Nilgiri-demo-2026"
     # A fixed "today" keeps the demo data and the documented answers identical on every computer.
     demo_today: date | None = None
     models_dir: str = str(ROOT / ".models")

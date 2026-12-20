@@ -16,7 +16,7 @@ from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, Field
 
 from . import agent, gaps, insights, lab, models, voice
-from .auth import BY_ID, PERSONAS, sign, verify
+from .auth import HOURS, NOBODY, PEOPLE, check_password, hash_password, new_token, token_hash
 from .config import ROOT, settings
 from .llm import providers
 from .mcp_client import ToolRefused, call_tools
@@ -54,11 +54,17 @@ async def headers(request: Request, call_next):
     return r
 
 
-def me(session: str | None = Cookie(None)) -> dict:
-    c = verify(session or "", "staffdesk-web")
-    if not c or c["sub"] not in BY_ID:
-        raise HTTPException(401, "Please choose who you are.")
-    return BY_ID[c["sub"]]
+async def one(query: str, values: list) -> dict | None:
+    async with app.state.pool.connection() as db:
+        return await (await db.execute(query, values)).fetchone()
+
+
+async def me(session: str | None = Cookie(None)) -> dict:
+    user = await one("SELECT * FROM session_user_for(%s)", [token_hash(session)]) if session else None
+    if not user:
+        raise HTTPException(401, "Please sign in.")
+    PEOPLE[user["emp_id"]] = user
+    return user
 
 
 def hr(user=Depends(me)) -> dict:
@@ -79,7 +85,13 @@ class TicketUpdate(BaseModel):
 
 
 class Login(BaseModel):
-    emp_id: str
+    username: str = Field(min_length=1, max_length=200)
+    password: str = Field(min_length=1, max_length=200)
+
+
+class NewPassword(BaseModel):
+    current: str = Field(min_length=1, max_length=200)
+    new: str = Field(max_length=200)
 
 
 class Chat(BaseModel):
@@ -112,16 +124,46 @@ async def health():
 
 @app.get("/api/config")
 async def config():
-    return {"personas": PERSONAS, "today": agent.nice(settings().today()), "date": str(settings().today()), "models": [p[0] for p in providers()],
+    return {"today": agent.nice(settings().today()), "date": str(settings().today()), "models": [p[0] for p in providers()],
             "speech": "Sarvam" if settings().sarvam_api_key else "local"}
 
 
 @app.post("/api/login")
 async def login(body: Login, response: Response):
-    if body.emp_id not in BY_ID:
-        raise HTTPException(404, "Unknown person.")
-    response.set_cookie("session", sign(body.emp_id, "staffdesk-web", 8 * 3600), httponly=True, samesite="strict", max_age=8 * 3600)
-    return BY_ID[body.emp_id]
+    account = await one("SELECT * FROM account_for(%s)", [body.username])
+    if account and account["locked"]:
+        raise HTTPException(429, "Too many wrong passwords. Please try again in 5 minutes.")
+    good = await asyncio.to_thread(check_password, body.password, account["password_hash"] if account else NOBODY)
+    if not account or not good:
+        if account:
+            await one("SELECT sign_in_failed(%s)", [account["emp_id"]])
+        raise HTTPException(401, "That username or password is not right.")
+    token = new_token()
+    await one("SELECT start_session(%s, %s, %s)", [account["emp_id"], token_hash(token), HOURS])
+    response.set_cookie("session", token, httponly=True, samesite="strict", max_age=HOURS * 3600)
+    return await me(token)
+
+
+@app.post("/api/logout")
+async def logout(response: Response, session: str | None = Cookie(None)):
+    if session:
+        await one("SELECT end_session(%s)", [token_hash(session)])
+    response.delete_cookie("session")
+    return {"ok": True}
+
+
+@app.post("/api/password")
+async def change_password(body: NewPassword, user=Depends(me), session: str = Cookie()):
+    account = await one("SELECT * FROM account_for(%s)", [user["emp_id"]])
+    if account["locked"]:
+        raise HTTPException(429, "Too many wrong passwords. Please try again in 5 minutes.")
+    if not await asyncio.to_thread(check_password, body.current, account["password_hash"]):
+        await one("SELECT sign_in_failed(%s)", [user["emp_id"]])
+        raise HTTPException(422, "Your current password is not right.")
+    if len(body.new) < 14 or body.new == body.current:
+        raise HTTPException(422, "Choose a new password with at least 14 characters.")
+    await one("SELECT set_password(%s, %s, %s)", [user["emp_id"], await asyncio.to_thread(hash_password, body.new), token_hash(session)])
+    return {"ok": True}
 
 
 @app.get("/api/me")
@@ -229,12 +271,12 @@ async def gap_publish(gap_id: int, body: Publish, user=Depends(hr)):
 
 
 @app.get("/api/lab")
-async def attacks(user=Depends(me)):
+async def attacks(user=Depends(it)):
     return lab.ATTACKS
 
 
 @app.post("/api/lab")
-async def attack(body: Attack, user=Depends(me)):
+async def attack(body: Attack, user=Depends(it)):
     a = lab.BY_ID.get(body.id)
     if not a:
         raise HTTPException(404)
