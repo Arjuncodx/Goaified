@@ -32,7 +32,7 @@ In offline mode the same graph, tools and guardrails run. A small local classifi
 | Assignment | Here |
 | --- | --- |
 | RAG with sources | 13 policy documents in PostgreSQL with pgvector. Meaning and keyword search, merged by rank, then reranked. Only clauses in force on the date asked about |
-| MCP to Postgres | An [MCP server](staffdesk/mcp_server.py) with 9 narrow tools. No tool runs SQL or returns salaries |
+| MCP to Postgres | An [MCP server](staffdesk/mcp_server.py) with 11 narrow tools. No tool runs SQL or returns salaries |
 | Guardrails | Injection classifier, scope check, document cleaning, row-level security, private-detail masking, human approval |
 | Testing | The 10 questions below, plus automated tests in [`tests/`](tests) |
 | Voice | Press Speak, ask, and hear the answer. Speech goes through the same graph, so the same guardrails apply |
@@ -40,9 +40,10 @@ In offline mode the same graph, tools and guardrails run. A small local classifi
 
 | Screen | Who | What it is for |
 | --- | --- | --- |
-| Home | Everyone | Leave left, next holiday and open tickets at a glance. Check dates, pick a common task, or ask anything |
+| Home | Everyone | Leave left, next holiday and open tickets at a glance. Check dates, pick a common task, or ask anything. Every answer comes with a visual where one helps: rings for balances, a clickable calendar for dates, steps to tick off for IT fixes, key figures for policies |
 | My requests | Everyone | Leave and tickets with their status |
 | Insights | HR | What needs attention first: leave about to lapse, teams over the cover limit, waiting requests, unanswered questions |
+| IT desk | IT | High priority tickets first, a searchable queue with status changes, and devices out of warranty |
 | Policy gaps | HR | Questions no policy answers, with a draft clause to review and publish |
 | Safety lab | Reviewers | Runs saved attacks on the real agent, with the first layers on or off |
 
@@ -141,7 +142,7 @@ Recorded from the running app as Asha Raman (E102), demo date 20 December 2026, 
 `.\test.cmd` on Windows or `./test.sh` elsewhere runs everything in a throwaway copy, without touching your data. GitHub runs the same on every push.
 To refresh the answers above from your running app: `python scripts/run_questions.py`.
 
-Last measured: 84 of 84 tests pass in offline mode. 31 of 35 questions in wording it had never seen were handled correctly, and all 5 unseen attacks were stopped.
+Last measured: 94 of 94 tests pass in offline mode. 31 of 35 questions in wording it had never seen were handled correctly, and all 5 unseen attacks were stopped.
 The injection classifier catches 90% of the 60 held-out attacks in deepset/prompt-injections, with no false alarms on its 56 normal prompts.
 The model path was tested with a small local model (phi3). **Gemini, Groq and Sarvam follow their documented APIs but have not been tested with real keys yet.**
 

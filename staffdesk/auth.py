@@ -11,6 +11,7 @@ PERSONAS = [
     {"emp_id": "E105", "name": "Ritu Saxena", "title": "QA Engineer, no annual leave left", "role": "employee"},
     {"emp_id": "E103", "name": "Vikram Shetty", "title": "Engineering Manager", "role": "manager"},
     {"emp_id": "E101", "name": "Meera Nair", "title": "HR Manager", "role": "hr"},
+    {"emp_id": "E104", "name": "Joseph Mathew", "title": "IT Support Lead", "role": "it"},
 ]
 BY_ID = {p["emp_id"]: p for p in PERSONAS}
 

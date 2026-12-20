@@ -40,9 +40,12 @@ def clashes(upcoming: list[dict], limit: int) -> list[dict]:
     return sorted(worst.values(), key=lambda c: -c["away"])
 
 
-async def build(pool, emp_id: str, today: date) -> dict:
+async def build(pool, emp_id: str, today: date, team: str | None = None) -> dict:
     rules = {k: v for c in await rule_clauses(pool, today, ["carry_over_limit", "team_limit"]) for k, v in c["rules"].items()}
     data = (await call_tools(emp_id, [("get_hr_insights", {"today": str(today), "carry_over_limit": rules["carry_over_limit"]})]))[0]
+    all_teams = sorted({p["team"] for p in data["people"]})
+    if team:
+        data = {k: [r for r in v if r["team"] == team] if k != "tickets" else v for k, v in data.items()}
     async with pool.connection() as db:
         asked = await (await db.execute("SELECT topic, status, count(*)::int AS n FROM answers WHERE topic <> '' GROUP BY 1, 2")).fetchall()
         gaps = await (await db.execute("SELECT count(*)::int AS n FROM gaps WHERE status='open'")).fetchone()
@@ -72,7 +75,40 @@ async def build(pool, emp_id: str, today: date) -> dict:
         topics[name(a["topic"])] = topics.get(name(a["topic"]), 0) + a["n"]
     in_scope = [a for a in asked if a["status"] not in ("blocked", "refused")]
     total = sum(a["n"] for a in in_scope)
-    return {"attention": attention, "risk": risk, "waiting": waiting, "weeks": weeks(data["upcoming"], today), "tickets": data["tickets"],
+    entitled, used = sum(p["entitled"] for p in data["people"]), sum(p["used"] for p in data["people"])
+    ahead = weeks(data["upcoming"], today)
+    return {"team": team, "all_teams": all_teams, "people": len(data["people"]), "used_share": round(100 * used / entitled) if entitled else 0, "away_next_week": ahead[0]["away"], "no_leave_left": len(empty), "attention": attention, "risk": risk, "waiting": waiting, "weeks": ahead, "tickets": data["tickets"],
             "teams": sorted(({**t, "share": round(100 * t["used"] / t["entitled"])} for t in teams.values() if t["entitled"]), key=lambda t: -t["share"]),
             "topics": sorted(({"topic": k, "n": n} for k, n in topics.items()), key=lambda x: -x["n"]),
             "questions": total, "unanswered": sum(a["n"] for a in in_scope if a["status"] == "unknown"), "gaps": gaps["n"]}
+
+
+async def it_desk(emp_id: str, today: date) -> dict:
+    """The IT team's queue, and what to deal with first."""
+    data = (await call_tools(emp_id, [("get_it_desk", {})]))[0]
+    tickets = data["tickets"]
+    for t in tickets:
+        t["age"] = max(0, (today - date.fromisoformat(t["created"])).days)
+    live = sorted((t for t in tickets if t["status"] != "resolved"), key=lambda t: (t["priority"] not in ("High", "Urgent"), -t["age"]))
+    urgent = [t for t in live if t["priority"] in ("High", "Urgent")]
+    expired = [d for d in data["devices"] if d["warranty_until"] < str(today)]
+    soon = [d for d in data["devices"] if str(today) <= d["warranty_until"] <= str(today + timedelta(days=90))]
+    months, (y, m) = [], (today.year, today.month)
+    for _ in range(6):
+        months.insert(0, {"month": f"{y}-{m:02d}", "raised": sum(t["created"][:7] == f"{y}-{m:02d}" for t in tickets)})
+        y, m = (y, m - 1) if m > 1 else (y - 1, 12)
+    kinds: dict[str, dict] = {}
+    for t in tickets:
+        k = kinds.setdefault(t["category"], {"category": t["category"], "raised": 0, "live": 0})
+        k["raised"] += 1; k["live"] += t["status"] != "resolved"
+    kinds_sorted = sorted(kinds.values(), key=lambda k: (-k["live"], -k["raised"]))
+    attention = []
+    if urgent:
+        attention.append({"title": f"{len(urgent)} high priority ticket{'s are' if len(urgent) != 1 else ' is'} not resolved", "detail": f"The oldest has waited {urgent[0]['age']} days: {urgent[0]['subject'][:80]}", "view": "high"})
+    if live and kinds_sorted[0]["live"] > 1:
+        attention.append({"title": f"{kinds_sorted[0]['category']} has the most unresolved tickets", "detail": f"{kinds_sorted[0]['live']} of {len(live)}. Look for one cause behind several.", "view": kinds_sorted[0]["category"]})
+    if expired:
+        attention.append({"title": f"{len(expired)} device{'s are' if len(expired) != 1 else ' is'} out of warranty", "detail": f"{len(soon)} more will follow within 90 days.", "view": "devices"})
+    return {"tickets": tickets, "live": len(live), "high": len(urgent), "resolved_share": round(100 * (len(tickets) - len(live)) / len(tickets)) if tickets else 0,
+            "average_age": round(sum(t["age"] for t in live) / len(live)) if live else 0, "expired": len(expired), "soon": len(soon),
+            "devices": [{**d, "expired": d["warranty_until"] < str(today)} for d in expired + soon], "months": months, "categories": kinds_sorted, "attention": attention}

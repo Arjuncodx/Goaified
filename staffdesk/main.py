@@ -4,6 +4,7 @@ import contextlib
 import logging
 import uuid
 from datetime import timedelta
+from typing import Literal
 
 from fastapi import Cookie, Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse
@@ -18,7 +19,7 @@ from . import agent, gaps, insights, lab, models, voice
 from .auth import BY_ID, PERSONAS, sign, verify
 from .config import ROOT, settings
 from .llm import providers
-from .mcp_client import call_tools
+from .mcp_client import ToolRefused, call_tools
 
 log = logging.getLogger("staffdesk.web")
 STATIC = ROOT / "staffdesk" / "static"
@@ -64,6 +65,17 @@ def hr(user=Depends(me)) -> dict:
     if user["role"] != "hr":
         raise HTTPException(403, "Only HR can open this.")
     return user
+
+
+def it(user=Depends(me)) -> dict:
+    if user["role"] != "it":
+        raise HTTPException(403, "Only IT can open this.")
+    return user
+
+
+class TicketUpdate(BaseModel):
+    id: int
+    status: Literal["open", "in progress", "resolved"]
 
 
 class Login(BaseModel):
@@ -171,13 +183,27 @@ async def home(user=Depends(me)):
     bal, leave, tickets, hols = await call_tools(user["emp_id"], [("get_leave_balance", {"leave_year": agent.leave_year(today)}), ("list_leave_requests", {}),
         ("list_tickets", {}), ("list_holidays", {"start": str(today), "end": str(today + timedelta(days=200))})])
     nxt = sorted((r for r in leave["requests"] if r["end_date"] >= str(today) and r["status"] in ("approved", "pending")), key=lambda r: r["start_date"])
-    return {"today": str(today), "balances": bal["balances"], "next_leave": nxt[0] if nxt else None, "next_holiday": hols["holidays"][0] if hols["holidays"] else None,
+    return {"today": str(today), "tickets": tickets["tickets"][:3], "requests": leave["requests"][:3], "balances": bal["balances"], "next_leave": nxt[0] if nxt else None, "next_holiday": hols["holidays"][0] if hols["holidays"] else None,
             "open_tickets": sum(t["status"] == "open" for t in tickets["tickets"])}
 
 
 @app.get("/api/insights")
-async def company_insights(user=Depends(hr)):
-    return await insights.build(app.state.pool, user["emp_id"], settings().today())
+async def company_insights(team: str | None = None, user=Depends(hr)):
+    return await insights.build(app.state.pool, user["emp_id"], settings().today(), team)
+
+
+@app.get("/api/it")
+async def it_desk(user=Depends(it)):
+    return await insights.it_desk(user["emp_id"], settings().today())
+
+
+@app.post("/api/it/ticket")
+async def it_ticket(body: TicketUpdate, user=Depends(it)):
+    """The IT person's click is the approval, so this request may write."""
+    try:
+        return (await call_tools(user["emp_id"], [("update_ticket", {"ticket_id": body.id, "status": body.status})], write=True))[0]
+    except ToolRefused as e:
+        raise HTTPException(422, str(e).split(": ", 1)[-1]) from e
 
 
 @app.get("/api/gaps")

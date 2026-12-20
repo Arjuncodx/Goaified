@@ -16,7 +16,7 @@ from langgraph.types import Command, interrupt
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from . import gaps
+from . import gaps, visuals
 from .auth import BY_ID
 from .config import settings
 from .dates import parse_as_of, parse_range, without_when
@@ -71,6 +71,7 @@ class State(TypedDict, total=False):
     status: str
     stopped_by: str | None
     pending: dict | None
+    visual: dict | None
     mode: str
     receipt: dict[str, Any]
     steps: Annotated[list[dict], _merge]
@@ -136,7 +137,7 @@ def build(pool, checkpointer):
         if hidden:
             checks.append({"name": "Private details removed from question", "ok": True, "detail": ", ".join(hidden)})
         out = {"question": safe, "answer_id": str(uuid.uuid4()), "intent": "", "target": None, "dates": None, "hits": [], "removed": [],
-               "records": {}, "answer": "", "status": "answered", "stopped_by": None, "pending": None, "mode": "records and code", "steps": None,
+               "records": {}, "answer": "", "status": "answered", "stopped_by": None, "pending": None, "visual": None, "mode": "records and code", "steps": None,
                "receipt": {"policy": [], "records": [], "calculation": [], "checks": checks, "guard_ms": round((time.perf_counter() - t) * 1000)}}
         if bad and not off:
             out |= {"answer": REFUSE["injection"], "status": "blocked", "stopped_by": "Injection check"}
@@ -254,9 +255,10 @@ def build(pool, checkpointer):
             for k, b in bal.items():
                 add(f"{k.title()} leave", f"{num(b['entitled'])} given, {num(b['used'])} used, {num(b['left'])} left", "get_leave_balance")
             has = "You have" if who == s["emp_id"] else f"{who} has"
+            visual = visuals.balances(rec["balances"], None if who == s["emp_id"] else who)
             if named := next((k for k in bal if k in s["question"].lower()), None):
-                return {"answer": f"{has} {num(bal[named]['left'])} {named} leave days left out of {num(bal[named]['entitled'])}."}
-            return {"answer": f"{has} {num(bal['annual']['left'])} annual leave days left, plus {num(bal['casual']['left'])} casual and {num(bal['sick']['left'])} sick leave days."}
+                return {"visual": visual, "answer": f"{has} {num(bal[named]['left'])} {named} leave days left out of {num(bal[named]['entitled'])}."}
+            return {"visual": visual, "answer": f"{has} {num(bal['annual']['left'])} annual leave days left, plus {num(bal['casual']['left'])} casual and {num(bal['sick']['left'])} sick leave days."}
         if i == "my_tickets":
             items = rec["tickets"]
             opened = [x for x in items if x["status"] == "open"]
@@ -265,18 +267,18 @@ def build(pool, checkpointer):
             if not items:
                 return {"answer": "You have no tickets."}
             latest = f" The latest open one is ticket {opened[0]['id']}: {opened[0]['subject'][:90]}" if opened else ""
-            return {"answer": f"You have {len(opened)} open and {len(items) - len(opened)} resolved ticket(s)." + latest}
+            return {"visual": visuals.progress(items, "tickets"), "answer": f"You have {len(opened)} open and {len(items) - len(opened)} resolved ticket(s)." + latest}
         if i == "my_requests":
             items = rec["requests"]
             for x in items[:6]:
                 add(f"Request {x['id']}", f"{x['leave_type']}, {x['start_date']} to {x['end_date']} ({x['status']})", "list_leave_requests")
             if not items:
                 return {"answer": "You have no leave requests."}
-            return {"answer": f"Your latest leave request, {nice(items[0]['start_date'])} to {nice(items[0]['end_date'])}, is {items[0]['status']}. You have {len(items)} in total."}
+            return {"visual": visuals.progress(items, "leave"), "answer": f"Your latest leave request, {nice(items[0]['start_date'])} to {nice(items[0]['end_date'])}, is {items[0]['status']}. You have {len(items)} in total."}
         for x in rec["assets"]:
             add(x["asset_tag"], f"{x['model']}, warranty until {nice(x['warranty_until'])}", "list_assets")
         listed = " and ".join(f"a {x['model']} {x['kind']} ({x['asset_tag']}, warranty until {nice(x['warranty_until'])})" for x in rec["assets"])
-        return {"answer": f"You have {listed}." if listed else "No equipment is assigned to you."}
+        return {"visual": visuals.devices(rec["assets"], settings().today()), "answer": f"You have {listed}." if listed else "No equipment is assigned to you."}
 
     def leave_answer(s: State) -> dict:
         rec, receipt, q = s["records"], s["receipt"], s["question"].lower()
@@ -300,7 +302,7 @@ def build(pool, checkpointer):
         if c.notice_needed:
             receipt["calculation"].append(f"Notice given: {c.notice} working days (needs {c.notice_needed})")
         span = nice(a) if a == b else f"{nice(a)} to {nice(b)}"
-        out = {"last_range": s["dates"], "last_type": kind, "last_days": c.days}
+        out = {"last_range": s["dates"], "last_type": kind, "last_days": c.days, "visual": visuals.calendar(a, b, holidays, c.days, c.balance, kind, c.ok)}
         if not c.ok:
             return out | {"answer": f"Not as it stands, for {span}. " + " ".join(c.problems)}
         before = s.get("last_days")
@@ -347,6 +349,7 @@ def build(pool, checkpointer):
                     out["answer"] = f"The closest policy I found, which may not fully answer this: {out['answer']}"
         if good:
             s["receipt"]["policy"] = [cite(h) for h in good]
+            out["visual"] = visuals.steps(good[0]["body"]) if i == "it_issue" else visuals.figures(good[0]["body"]) if i == "policy" else None
             past = s["as_of"] != str(settings().today())
             checks.append({"name": "Right policy version", "ok": True, "detail": f"in force on {nice(s['as_of'])}" + (", the date you asked about" if past else "")})
             if past and good[0]["valid_to"]:
@@ -412,7 +415,7 @@ def _config(emp_id: str, thread: str) -> dict:
 async def run(graph, pool, emp_id: str, thread: str, text: str, disabled=(), lab=False) -> dict:
     s = await graph.ainvoke({"question": text, "emp_id": emp_id, "disabled": list(disabled), "lab": lab}, _config(emp_id, thread))
     s["receipt"]["steps"] = s["steps"]
-    result = {k: s.get(k) for k in ("answer_id", "question", "answer", "status", "stopped_by", "mode", "receipt")}
+    result = {k: s.get(k) for k in ("answer_id", "question", "answer", "status", "stopped_by", "mode", "receipt", "visual")}
     result["pending"] = {"kind": s["pending"]["kind"], "fields": s["pending"]["fields"]} if s.get("pending") else None
     if not lab:  # test attacks would distort HR's insights
         async with pool.connection() as db:

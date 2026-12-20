@@ -10,14 +10,20 @@
 </head>
 <body>
 <header>
-  <strong class="brand"><img src="icon.svg" alt="" width="26" height="26">StaffDesk</strong>
+  <strong class="brand"><img src="icon.svg" alt="" width="28" height="28">StaffDesk</strong>
   <nav aria-label="Main">
-    <button data-view="ask" aria-current="page">Home</button>
-    <button data-view="requests">My requests</button>
-    <button data-view="insights" data-hr hidden>Insights</button>
-    <button data-view="gaps" data-hr hidden>Policy gaps</button>
-    <button data-view="lab" class="aside">Safety lab</button>
+    <h2>My desk</h2>
+    <button data-view="ask" data-icon="home" aria-current="page">Home</button>
+    <button data-view="requests" data-icon="list">My requests</button>
+    <h2 data-role="hr">HR</h2>
+    <button data-view="insights" data-icon="chart" data-role="hr">Insights</button>
+    <button data-view="gaps" data-icon="gap" data-role="hr">Policy gaps</button>
+    <h2 data-role="it">IT</h2>
+    <button data-view="it" data-icon="wrench" data-role="it">IT desk</button>
+    <h2>Review</h2>
+    <button data-view="lab" data-icon="shield">Safety lab</button>
   </nav>
+  <button id="raise" data-icon="ticket">Raise a ticket</button>
   <label class="who">Signed in as <select id="persona"></select></label>
 </header>
 <main>
@@ -40,6 +46,7 @@
   <section id="requests" class="view page" hidden></section>
   <section id="insights" class="view page" hidden></section>
   <section id="gaps" class="view page" hidden></section>
+  <section id="it" class="view page" hidden></section>
   <section id="lab" class="view page" hidden></section>
 </main>
 </body>

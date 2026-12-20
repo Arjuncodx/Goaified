@@ -114,6 +114,28 @@ async def get_hr_insights(today: date, carry_over_limit: int) -> dict:
 
 
 @server.tool()
+async def get_it_desk() -> dict:
+    """IT only: the ticket queue with who raised each one, and every assigned device."""
+    async with records() as (db, _):
+        if (await rows(db, "SELECT my_role() AS role"))[0]["role"] != "it":
+            raise ToolError("Only IT can see the ticket queue.")
+        return {"tickets": await rows(db, "SELECT * FROM ticket_queue() ORDER BY created DESC, id DESC LIMIT 500"),
+                "devices": await rows(db, "SELECT * FROM device_list() ORDER BY warranty_until, asset_tag")}
+
+
+@server.tool()
+async def update_ticket(ticket_id: int, status: str) -> dict:
+    """IT only: move a ticket to open, in progress or resolved. Needs an approved (write) token."""
+    if status not in ("open", "in progress", "resolved"):
+        raise ToolError("Status must be open, in progress or resolved.")
+    async with records(write=True) as (db, _):
+        done = await rows(db, "UPDATE tickets SET status=%s WHERE id=%s RETURNING id, status", [status, ticket_id])
+        if not done:
+            raise ToolError("Only IT can change a ticket.")  # row-level security matched no row
+        return done[0]
+
+
+@server.tool()
 async def create_ticket(subject: str, description: str, category: str, priority: str, request_key: str) -> dict:
     """Create a helpdesk ticket. Needs an approved (write) token. The same request_key never creates two."""
     if priority not in ("Low", "Medium", "High"):

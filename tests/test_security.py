@@ -60,6 +60,12 @@ def test_company_insights_refused_below_the_web_layer():
     assert rows_as("E102", "SELECT * FROM ticket_totals('2020-01-01')") == []
 
 
+def test_it_tools_refused_below_the_web_layer():
+    with pytest.raises(ToolRefused, match="Only IT"):
+        call("E101", "get_it_desk", {})
+    assert rows_as("E102", "SELECT * FROM ticket_queue()") == rows_as("E102", "SELECT * FROM device_list()") == []
+
+
 def test_mcp_write_needs_an_approved_token():
     args = {"subject": "x", "description": "x", "category": "IT", "priority": "Low", "request_key": "test-no-approval"}
     with pytest.raises(ToolRefused, match="not been approved"):
