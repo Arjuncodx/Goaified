@@ -1,0 +1,61 @@
+emp_id,name,email,phone,team,title,manager_id,location,joined_on,role
+E100,Leela Krishnan,leela.krishnan@nilgiri.example,+91 90000 10100,Leadership,Chief Operating Officer,,Chennai,2019-09-07,manager
+E101,Meera Nair,meera.nair@nilgiri.example,+91 90000 10101,People,HR Manager,E100,Remote,2020-10-22,hr
+E102,Asha Raman,asha.raman@nilgiri.example,+91 90000 10102,Platform,Software Engineer,E103,Bengaluru,2021-11-01,employee
+E103,Vikram Shetty,vikram.shetty@nilgiri.example,+91 90000 10103,Platform,Engineering Manager,E100,Chennai,2021-11-20,manager
+E104,Joseph Mathew,joseph.mathew@nilgiri.example,+91 90000 10104,IT,IT Support Lead,E100,Chennai,2022-08-24,it
+E105,Ritu Saxena,ritu.saxena@nilgiri.example,+91 90000 10105,Platform,QA Engineer,E103,Chennai,2023-11-03,employee
+E106,Imran Sheikh,imran.sheikh@nilgiri.example,+91 90000 10106,Platform,DevOps Engineer,E103,Chennai,2019-08-05,employee
+E107,Nandini Rao,nandini.rao@nilgiri.example,+91 90000 10107,Finance,Finance Manager,E100,Chennai,2020-04-08,manager
+E108,Kabir Malhotra,kabir.malhotra@nilgiri.example,+91 90000 10108,Sales,Sales Manager,E100,Remote,2022-05-21,manager
+E109,Sneha Patil,sneha.patil@nilgiri.example,+91 90000 10109,Design,Design Manager,E100,Pune,2022-07-02,manager
+E110,Zara Pillai,zara.pillai@nilgiri.example,+91 90000 10110,Sales,Account Executive,E108,Remote,2020-12-01,employee
+E111,Shreya Joshi,shreya.joshi@nilgiri.example,+91 90000 10111,People,HR Associate,E101,Remote,2025-07-08,hr
+E112,Divya Kulkarni,divya.kulkarni@nilgiri.example,+91 90000 10112,People,HR Associate,E101,Bengaluru,2021-05-19,hr
+E113,Aarav Reddy,aarav.reddy@nilgiri.example,+91 90000 10113,Design,Product Designer,E109,Remote,2022-11-24,employee
+E114,Kavya Nair,kavya.nair@nilgiri.example,+91 90000 10114,IT,Support Engineer,E104,Pune,2022-07-10,it
+E115,Priya Nair,priya.nair@nilgiri.example,+91 90000 10115,Design,Product Designer,E109,Chennai,2020-08-30,employee
+E116,Charan Menon,charan.menon@nilgiri.example,+91 90000 10116,People,HR Associate,E101,Pune,2023-02-23,hr
+E117,Neha Rao,neha.rao@nilgiri.example,+91 90000 10117,Platform,Software Engineer,E103,Chennai,2022-12-16,employee
+E118,Ananya Mishra,ananya.mishra@nilgiri.example,+91 90000 10118,IT,Support Engineer,E104,Pune,2021-04-02,it
+E119,Sanjay Das,sanjay.das@nilgiri.example,+91 90000 10119,Finance,Accountant,E107,Remote,2020-10-31,employee
+E120,Divya Pillai,divya.pillai@nilgiri.example,+91 90000 10120,Sales,Account Executive,E108,Remote,2020-11-30,employee
+E121,Rohan Shah,rohan.shah@nilgiri.example,+91 90000 10121,IT,Support Engineer,E104,Remote,2021-09-17,it
+E122,Tara Shah,tara.shah@nilgiri.example,+91 90000 10122,Sales,Account Executive,E108,Pune,2026-02-20,employee
+E123,Kiran George,kiran.george@nilgiri.example,+91 90000 10123,People,HR Associate,E101,Remote,2020-07-21,hr
+E124,Dinesh Verma,dinesh.verma@nilgiri.example,+91 90000 10124,Finance,Accountant,E107,Chennai,2021-02-24,employee
+E125,Gauri Reddy,gauri.reddy@nilgiri.example,+91 90000 10125,Platform,Software Engineer,E103,Pune,2025-01-20,employee
+E126,Suresh Reddy,suresh.reddy@nilgiri.example,+91 90000 10126,Design,Product Designer,E109,Remote,2023-08-10,employee
+E127,Zara Nair,zara.nair@nilgiri.example,+91 90000 10127,Design,Product Designer,E109,Remote,2022-12-21,employee
+E128,Zara Shah,zara.shah@nilgiri.example,+91 90000 10128,Design,Product Designer,E109,Bengaluru,2021-01-19,employee
+E129,Rohan Pillai,rohan.pillai@nilgiri.example,+91 90000 10129,Platform,Software Engineer,E103,Pune,2023-02-14,employee
+E130,Naveen Bose,naveen.bose@nilgiri.example,+91 90000 10130,People,HR Associate,E101,Bengaluru,2024-09-28,hr
+E131,Suresh Shah,suresh.shah@nilgiri.example,+91 90000 10131,Finance,Accountant,E107,Chennai,2022-05-21,employee
+E132,Jatin Khan,jatin.khan@nilgiri.example,+91 90000 10132,Design,Product Designer,E109,Chennai,2020-12-23,employee
+E133,Uma Pillai,uma.pillai@nilgiri.example,+91 90000 10133,Sales,Account Executive,E108,Bengaluru,2026-01-17,employee
+E134,Neha Menon,neha.menon@nilgiri.example,+91 90000 10134,Finance,Accountant,E107,Bengaluru,2025-04-27,employee
+E135,Shreya Shah,shreya.shah@nilgiri.example,+91 90000 10135,IT,Support Engineer,E104,Remote,2021-05-05,it
+E136,Isha Pillai,isha.pillai@nilgiri.example,+91 90000 10136,Design,Product Designer,E109,Pune,2021-01-18,employee
+E137,Charan Khan,charan.khan@nilgiri.example,+91 90000 10137,Finance,Accountant,E107,Remote,2022-04-09,employee
+E138,Dinesh Iyer,dinesh.iyer@nilgiri.example,+91 90000 10138,Design,Product Designer,E109,Chennai,2021-10-23,employee
+E139,Gauri Rao,gauri.rao@nilgiri.example,+91 90000 10139,People,HR Associate,E101,Bengaluru,2025-05-22,hr
+E140,Aarav Rao,aarav.rao@nilgiri.example,+91 90000 10140,Sales,Account Executive,E108,Pune,2025-06-28,employee
+E141,Jatin Joshi,jatin.joshi@nilgiri.example,+91 90000 10141,People,HR Associate,E101,Chennai,2025-12-03,hr
+E142,Yusuf Khan,yusuf.khan@nilgiri.example,+91 90000 10142,Design,Product Designer,E109,Pune,2022-06-01,employee
+E143,Gauri Bose,gauri.bose@nilgiri.example,+91 90000 10143,IT,Support Engineer,E104,Chennai,2020-11-26,it
+E144,Farhan Singh,farhan.singh@nilgiri.example,+91 90000 10144,Platform,Software Engineer,E103,Bengaluru,2021-02-12,employee
+E145,Farhan Verma,farhan.verma@nilgiri.example,+91 90000 10145,Design,Product Designer,E109,Pune,2020-10-05,employee
+E146,Neha Das,neha.das@nilgiri.example,+91 90000 10146,Finance,Accountant,E107,Chennai,2024-08-17,employee
+E147,Farhan Thomas,farhan.thomas@nilgiri.example,+91 90000 10147,IT,Support Engineer,E104,Pune,2020-09-23,it
+E148,Sahana Nair,sahana.nair@nilgiri.example,+91 90000 10148,Platform,Software Engineer,E103,Pune,2020-08-03,employee
+E149,Jatin Nair,jatin.nair@nilgiri.example,+91 90000 10149,People,HR Associate,E101,Chennai,2025-03-26,hr
+E150,Rekha Das,rekha.das@nilgiri.example,+91 90000 10150,People,HR Associate,E101,Bengaluru,2022-07-13,hr
+E151,Priya Bose,priya.bose@nilgiri.example,+91 90000 10151,People,HR Associate,E101,Pune,2020-09-12,hr
+E152,Tara Menon,tara.menon@nilgiri.example,+91 90000 10152,Design,Product Designer,E109,Bengaluru,2023-01-07,employee
+E153,Shreya Menon,shreya.menon@nilgiri.example,+91 90000 10153,People,HR Associate,E101,Remote,2020-11-03,hr
+E154,Suresh Thomas,suresh.thomas@nilgiri.example,+91 90000 10154,Sales,Account Executive,E108,Chennai,2024-07-04,employee
+E155,Gauri Thomas,gauri.thomas@nilgiri.example,+91 90000 10155,Sales,Account Executive,E108,Bengaluru,2024-02-07,employee
+E156,Sanjay Verma,sanjay.verma@nilgiri.example,+91 90000 10156,IT,Support Engineer,E104,Bengaluru,2026-11-13,it
+E157,Kiran Das,kiran.das@nilgiri.example,+91 90000 10157,Sales,Account Executive,E108,Pune,2026-11-17,employee
+E158,Arvind Iyer,arvind.iyer@nilgiri.example,+91 90000 10158,Design,Product Designer,E109,Chennai,2026-12-01,employee
+E159,Arvind Singh,arvind.singh@nilgiri.example,+91 90000 10159,People,HR Associate,E101,Bengaluru,2026-11-14,hr

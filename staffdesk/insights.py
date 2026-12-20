@@ -1,0 +1,78 @@
+"""What HR should look at first. Every figure is counted in code from records, not written by a model."""
+from datetime import date, timedelta
+
+from .mcp_client import call_tools
+from .search import rule_clauses
+
+TOPICS = {"policy": "Policies", "leave_balance": "Leave", "leave_check": "Leave", "leave_book": "Leave", "my_requests": "Leave", "it_issue": "IT problems",
+          "ticket_create": "IT problems", "my_tickets": "IT problems", "my_assets": "IT problems", "blocked": "Blocked for safety"}
+
+
+def name(topic: str) -> str:
+    return TOPICS.get(topic, "Outside HR and IT")
+
+
+def people(n: int) -> str:
+    return "1 person" if n == 1 else f"{n} people"
+
+
+def weeks(upcoming: list[dict], today: date, count: int = 8) -> list[dict]:
+    """How many different people are away in each of the next weeks."""
+    first = today + timedelta(days=(7 - today.weekday()) % 7)  # this week's Monday, or the next one at a weekend
+    if today.weekday() < 5:
+        first = today - timedelta(days=today.weekday())
+    out = []
+    for i in range(count):
+        a, b = first + timedelta(7 * i), first + timedelta(7 * i + 4)
+        away = [r for r in upcoming if r["start_date"] <= str(b) and r["end_date"] >= str(a)]
+        out.append({"start": str(a), "away": len({r["name"] for r in away}), "names": sorted({f"{r['name']} ({r['team']})" for r in away})})
+    return out
+
+
+def clashes(upcoming: list[dict], limit: int) -> list[dict]:
+    """Days on which more people from one team are away than the policy allows. One entry per team, its worst day."""
+    worst: dict[str, dict] = {}
+    for r in upcoming:
+        d = date.fromisoformat(r["start_date"])  # the count can only rise on a day somebody's leave starts
+        away = {x["name"] for x in upcoming if x["team"] == r["team"] and x["start_date"] <= str(d) <= x["end_date"]}
+        if len(away) > limit and len(away) > worst.get(r["team"], {}).get("away", 0):
+            worst[r["team"]] = {"team": r["team"], "day": str(d), "away": len(away), "names": sorted(away)}
+    return sorted(worst.values(), key=lambda c: -c["away"])
+
+
+async def build(pool, emp_id: str, today: date) -> dict:
+    rules = {k: v for c in await rule_clauses(pool, today, ["carry_over_limit", "team_limit"]) for k, v in c["rules"].items()}
+    data = (await call_tools(emp_id, [("get_hr_insights", {"today": str(today), "carry_over_limit": rules["carry_over_limit"]})]))[0]
+    async with pool.connection() as db:
+        asked = await (await db.execute("SELECT topic, status, count(*)::int AS n FROM answers WHERE topic <> '' GROUP BY 1, 2")).fetchall()
+        gaps = await (await db.execute("SELECT count(*)::int AS n FROM gaps WHERE status='open'")).fetchone()
+    ends = date(today.year + (today.month >= 4), 3, 31)
+    risk, waiting = data["at_risk"], [r for r in data["upcoming"] if r["status"] == "pending"]
+    empty = [p for p in data["people"] if p["left"] <= 0]
+    attention = []
+    if risk:
+        attention.append({"title": f"{people(len(risk))} could lose annual leave on {ends.day} {ends:%B}", "view": "risk",
+                          "detail": f"They hold {sum(r['lost'] for r in risk):g} days above the carry-over limit of {rules['carry_over_limit']}. Ask them to plan time off now."})
+    for c in clashes(data["upcoming"], rules["team_limit"]):
+        attention.append({"title": f"{c['team']} has {c['away']} people away on {date.fromisoformat(c['day']).day} {date.fromisoformat(c['day']):%B}", "view": None,
+                          "detail": f"The team limit is {rules['team_limit']}. Away: {', '.join(c['names'])}."})
+    if waiting:
+        attention.append({"title": f"{len(waiting)} leave request{'s are' if len(waiting) != 1 else ' is'} waiting for a manager", "view": "waiting",
+                          "detail": f"The earliest starts on {date.fromisoformat(waiting[0]['start_date']).day} {date.fromisoformat(waiting[0]['start_date']):%B}."})
+    if gaps["n"]:
+        attention.append({"title": f"{gaps['n']} question{'s have' if gaps['n'] != 1 else ' has'} no policy", "view": "gaps", "detail": "Publish a clause and the next person gets an answer."})
+    if empty:
+        attention.append({"title": f"{people(len(empty))} {'has' if len(empty) == 1 else 'have'} no annual leave left", "view": None, "detail": ", ".join(p["name"] for p in empty[:6]) + "."})
+    teams = {}
+    for p in data["people"]:
+        t = teams.setdefault(p["team"], {"team": p["team"], "entitled": 0, "used": 0, "people": 0})
+        t["entitled"] += p["entitled"]; t["used"] += p["used"]; t["people"] += 1
+    topics: dict[str, int] = {}
+    for a in asked:
+        topics[name(a["topic"])] = topics.get(name(a["topic"]), 0) + a["n"]
+    in_scope = [a for a in asked if a["status"] not in ("blocked", "refused")]
+    total = sum(a["n"] for a in in_scope)
+    return {"attention": attention, "risk": risk, "waiting": waiting, "weeks": weeks(data["upcoming"], today), "tickets": data["tickets"],
+            "teams": sorted(({**t, "share": round(100 * t["used"] / t["entitled"])} for t in teams.values() if t["entitled"]), key=lambda t: -t["share"]),
+            "topics": sorted(({"topic": k, "n": n} for k, n in topics.items()), key=lambda x: -x["n"]),
+            "questions": total, "unanswered": sum(a["n"] for a in in_scope if a["status"] == "unknown"), "gaps": gaps["n"]}

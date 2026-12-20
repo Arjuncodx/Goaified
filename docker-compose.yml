@@ -1,0 +1,91 @@
+# One command on any computer: docker compose up --build
+# Works without a .env file. Copy .env.example to .env to add model and voice keys.
+name: staffdesk
+
+x-service: &service
+  image: staffdesk:local
+  restart: unless-stopped
+  environment: &env
+    ADMIN_DB_URL: postgresql://postgres:${DB_PASSWORD:-local-only}@db:5432/staffdesk
+    APP_DB_URL: postgresql://staffdesk_app:${DB_PASSWORD:-local-only}@db:5432/staffdesk
+    MCP_DB_URL: postgresql://staffdesk_mcp:${DB_PASSWORD:-local-only}@db:5432/staffdesk
+    MCP_URL: http://mcp:8001/mcp
+    JWT_SECRET: ${JWT_SECRET:-local-development-secret-change-before-hosting}
+    DEMO_TODAY: ${DEMO_TODAY:-2026-12-20}
+
+services:
+  db:
+    image: pgvector/pgvector:1.0.0-pg18
+    restart: unless-stopped
+    init: true  # without it, a slow health check on a busy computer can make PostgreSQL think it crashed
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-local-only}
+      POSTGRES_DB: staffdesk
+    volumes: [data:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "staffdesk"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 60s
+      start_interval: 1s
+    # No published port: nothing to clash with a PostgreSQL already on the computer.
+
+  setup:
+    <<: *service
+    build: .
+    restart: "no"
+    command: python -m staffdesk.seed
+    depends_on: { db: { condition: service_healthy } }
+
+  mcp:
+    <<: *service
+    environment:
+      MCP_DB_URL: postgresql://staffdesk_mcp:${DB_PASSWORD:-local-only}@db:5432/staffdesk
+      JWT_SECRET: ${JWT_SECRET:-local-development-secret-change-before-hosting}
+    command: uvicorn staffdesk.mcp_server:app --host 0.0.0.0 --port 8001 --no-access-log
+    depends_on: { setup: { condition: service_completed_successfully } }
+    healthcheck: &health
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+      start_interval: 2s
+
+  app:
+    <<: *service
+    environment:
+      APP_DB_URL: postgresql://staffdesk_app:${DB_PASSWORD:-local-only}@db:5432/staffdesk
+      MCP_URL: http://mcp:8001/mcp
+      JWT_SECRET: ${JWT_SECRET:-local-development-secret-change-before-hosting}
+      DEMO_TODAY: ${DEMO_TODAY:-2026-12-20}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-}
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      SARVAM_TTS_MODEL: ${SARVAM_TTS_MODEL:-bulbul:v3}
+      SARVAM_SPEAKER: ${SARVAM_SPEAKER:-shubh}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports: ["127.0.0.1:${APP_PORT:-8080}:8000"]
+    depends_on: { mcp: { condition: service_healthy } }
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+
+  # docker compose run --rm tests
+  tests:
+    <<: *service
+    profiles: [tests]
+    restart: "no"
+    environment:
+      <<: *env
+      APP_URL: http://app:8000
+    entrypoint: [pytest, -q, -p, "no:cacheprovider"]
+    depends_on: { app: { condition: service_healthy } }
+
+volumes:
+  data:

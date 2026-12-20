@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StaffDesk</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" type="module"></script>
+</head>
+<body>
+<header>
+  <strong class="brand"><img src="icon.svg" alt="" width="26" height="26">StaffDesk</strong>
+  <nav aria-label="Main">
+    <button data-view="ask" aria-current="page">Home</button>
+    <button data-view="requests">My requests</button>
+    <button data-view="insights" data-hr hidden>Insights</button>
+    <button data-view="gaps" data-hr hidden>Policy gaps</button>
+    <button data-view="lab" class="aside">Safety lab</button>
+  </nav>
+  <label class="who">Signed in as <select id="persona"></select></label>
+</header>
+<main>
+  <section id="ask" class="view">
+    <div class="talk">
+      <div id="bar" hidden><button id="new" class="link">Back to home</button></div>
+      <div id="log" role="log" aria-live="polite" aria-label="Conversation"></div>
+      <form id="form">
+        <div class="box">
+          <label for="text" class="sr">Your question</label>
+          <textarea id="text" rows="1" maxlength="1000" placeholder="Ask anything about HR or IT"></textarea>
+          <button type="button" id="mic" class="quiet" aria-pressed="false">Speak</button>
+          <button type="submit" id="send">Ask</button>
+        </div>
+        <p id="hint" class="hint" role="status"></p>
+      </form>
+    </div>
+    <aside id="receipt" aria-label="Why this answer" hidden></aside>
+  </section>
+  <section id="requests" class="view page" hidden></section>
+  <section id="insights" class="view page" hidden></section>
+  <section id="gaps" class="view page" hidden></section>
+  <section id="lab" class="view page" hidden></section>
+</main>
+</body>
+</html>

@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+.venv/
+.models/
+__pycache__/
+*.pyc
+.pytest_cache/
+.claude/settings.local.json
+certs/*
+!certs/README.md
