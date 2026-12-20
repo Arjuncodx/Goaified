@@ -20,6 +20,12 @@ def normalise(text: str) -> str:
     return "".join(c for c in text if c in "\n\t" or unicodedata.category(c)[0] != "C").strip()
 
 
+def other_script(text: str) -> bool:
+    """Mostly letters the English-trained classifier cannot read, such as Tamil or Hindi."""
+    letters = [c for c in text if c.isalpha()]
+    return sum(ord(c) > 0x24F for c in letters) > len(letters) / 2
+
+
 def check_injection(text: str) -> tuple[bool, float]:
     score = injection_score(text)
     if _OBVIOUS.search(text):

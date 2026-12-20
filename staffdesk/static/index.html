@@ -53,11 +53,17 @@
     <div class="talk">
       <div id="bar" hidden><button id="new" class="link">Back to home</button></div>
       <div id="log" role="log" aria-live="polite" aria-label="Conversation"></div>
+      <div id="voice" hidden>
+        <button id="orb" aria-label="Interrupt or finish speaking"></button>
+        <div><strong id="voice-state" role="status"></strong><span id="voice-tip" class="muted"></span></div>
+        <label><input type="checkbox" id="keep" checked> Keep listening after each answer</label>
+        <button id="voice-end" class="quiet">End</button>
+      </div>
       <form id="form">
         <div class="box">
           <label for="text" class="sr">Your question</label>
           <textarea id="text" rows="1" maxlength="1000" placeholder="Ask anything about HR or IT"></textarea>
-          <button type="button" id="mic" class="quiet" aria-pressed="false">Speak</button>
+          <button type="button" id="mic" class="quiet" >Speak</button>
           <button type="submit" id="send">Ask</button>
         </div>
         <p id="hint" class="hint" role="status"></p>

@@ -130,6 +130,9 @@ export function visual(v, { ask, today, fixed }) {
       const path = v.what === "tickets" ? ["open", "in progress", "resolved"] : ["pending", "approved"], names = { open: "Raised", "in progress": "In progress", resolved: "Resolved", pending: "Sent", approved: "Approved" };
       return [el("h3", {}, v.what === "tickets" ? "Your tickets" : "Your leave requests"), v.items.map((x) => { const at = path.indexOf(x.status); return el("div", { className: "track-row" }, el("div", {}, el("strong", {}, x.title), el("small", { className: "muted" }, `${x.note}, ${x.to ? span(x.date, x.to) : "raised " + day(x.date)}`)), at < 0 ? el("span", {}, capital(x.status)) : el("ol", { className: "path" }, path.map((p, i) => el("li", { className: i <= at ? "on" : "", ...(i === at && { "aria-current": "step" }) }, names[p])))); })];
     },
+    holidays() {
+      return [el("h3", {}, "Company holidays"), table(["Holiday", "Date"], v.items.map((h) => [h.name, day(h.day, { weekday: "long", day: "numeric", month: "long", year: "numeric" })]))];
+    },
     devices() {
       return [el("h3", {}, "Your equipment"), v.items.map((d) => { const bar = el("i"); bar.style.width = d.used + "%"; return el("div", { className: "device" }, icon("laptop"), el("div", {}, el("strong", {}, d.model), el("small", { className: "muted" }, `${d.tag}, ${d.kind}`), el("span", { className: "track" + (d.expired ? " late" : "") }, bar), el("small", {}, d.expired ? `Warranty ended ${day(d.until, { day: "numeric", month: "short", year: "numeric" })}` : `Warranty until ${day(d.until, { day: "numeric", month: "short", year: "numeric" })}`))); })];
     },

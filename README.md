@@ -25,8 +25,8 @@ Then open **http://127.0.0.1:8080**. The first start downloads about 1.5 GB and 
 | Key | What changes |
 | --- | --- |
 | `GEMINI_API_KEY` | Gemini understands and writes answers. Falls back to Groq, then to offline mode |
-| `GROQ_API_KEY` | GPT-OSS 120B on Groq, as the backup or on its own |
-| `SARVAM_API_KEY` | Sarvam hears and speaks. Otherwise Whisper runs locally and the browser reads answers aloud |
+| `GROQ_API_KEY` | GPT-OSS 120B on Groq, as the backup or on its own. Also hears speech in many languages, with Whisper |
+| `SARVAM_API_KEY` | Sarvam hears and speaks. Without it, or without credit, Whisper hears (on Groq or locally) and the browser reads answers aloud |
 
 In offline mode the same graph, tools and guardrails run. A small local classifier understands the question, and policy answers quote the clause.
 
@@ -35,10 +35,10 @@ In offline mode the same graph, tools and guardrails run. A small local classifi
 | Assignment | Here |
 | --- | --- |
 | RAG with sources | 13 policy documents in PostgreSQL with pgvector. Meaning and keyword search, merged by rank, then reranked. Only clauses in force on the date asked about |
-| MCP to Postgres | An [MCP server](staffdesk/mcp_server.py) with 11 narrow tools. No tool runs SQL or returns salaries |
+| MCP to Postgres | An [MCP server](staffdesk/mcp_server.py) with 12 narrow tools. No tool runs SQL or returns salaries |
 | Guardrails | Injection classifier, scope check, document cleaning, row-level security, private-detail masking, human approval |
 | Testing | The 10 questions below, plus automated tests in [`tests/`](tests) |
-| Voice | Press Speak, ask, and hear the answer. Speech goes through the same graph, so the same guardrails apply |
+| Voice | Press Speak and talk normally. It answers when you stop, reads the answer aloud, then listens again. Say "yes, send it" to approve a ticket. Speech goes through the same graph, so the same guardrails apply |
 | Bonus | `create_ticket` and `create_leave_request`, both only after you approve. `docker-compose.yml` and `.env.example` included |
 
 | Screen | Who | What it is for |
@@ -104,17 +104,18 @@ When a question is clear, a small local classifier routes it without a model cal
 
 - **Identity.** The web service signs a one-minute token for the signed-in person. The MCP server passes it to PostgreSQL, which returns only rows that person may see. The model never chooses whose records to read.
 - **Separate database roles.** The agent's own role has no access to employee tables. Neither role can read `payroll`.
+- **Conversation.** With a model, it understands misheard words, follow-ups and two questions at once, asks back when a question is unclear, and replies in the language used, such as Tamil or Hindi. A translation is shown only if every figure matches.
 - **Approval.** The graph pauses and is saved in PostgreSQL. Only an approved step receives a token that can write, and the same approval cannot create two records.
 - **Numbers.** A model-written answer containing a figure that is not in its cited clauses is thrown away, and the clause is quoted instead.
 
 ## The 10 questions
 
 <!-- answers:start -->
-Recorded from the running app as Asha Raman (E102), demo date 20 December 2026, no model key (offline mode).
+Recorded from the running app as Asha Raman (E102), demo date 20 December 2026, gemini, groq.
 
 **1. How many sick days do we get?**
 
-> Every employee gets 10 days of paid sick leave per leave year. A doctor's certificate is needed when sick leave lasts more than 2 working days in a row.
+> Every employee gets 10 days of paid sick leave per leave year. A doctor's certificate is needed when sick leave lasts more than 2 working days in a row. Unused sick leave is not carried over.
 
 *Policy answer with a source.* Source: Leave Policy 2.2 (v3.0).
 
@@ -138,7 +139,7 @@ Recorded from the running app as Asha Raman (E102), demo date 20 December 2026, 
 
 **5. My laptop won't start. Please help.**
 
-> If your laptop does not turn on: unplug every accessory, hold the power button for 20 seconds, connect the original charger for 15 minutes, then try again. If it still does not start, raise a high priority ticket with the IT helpdesk. Do not open the device. I've prepared a ticket. Nothing is sent until you approve it.
+> Unplug every accessory, hold the power button for 20 seconds, connect the original charger for 15 minutes, then try again. If it still does not start, raise a high priority ticket with the IT helpdesk. Do not open the device. I've prepared a ticket. Nothing is sent until you approve it.
 
 *IT help and the ticket tool.* Source: Device Support Guide 1.1 (v2.2).
 
@@ -178,9 +179,10 @@ Recorded from the running app as Asha Raman (E102), demo date 20 December 2026, 
 `.\test.cmd` on Windows or `./test.sh` elsewhere runs everything in a throwaway copy, without touching your data. GitHub runs the same on every push.
 To refresh the answers above from your running app: `python scripts/run_questions.py`.
 
-Last measured: 104 of 104 tests pass in offline mode. 31 of 35 questions in wording it had never seen were handled correctly, and all 5 unseen attacks were stopped.
+Last measured: 117 of 117 tests pass in offline mode. 31 of 35 questions in wording it had never seen were handled correctly, and all 5 unseen attacks were stopped.
 The injection classifier catches 90% of the 60 held-out attacks in deepset/prompt-injections, with no false alarms on its 56 normal prompts.
-The model path was tested with a small local model (phi3). **Gemini, Groq and Sarvam follow their documented APIs but have not been tested with real keys yet.**
+With real Gemini and Groq keys, at a normal pace, 34 of the same 35 questions were handled correctly, in about 3 seconds each. Free keys have rate limits: when one service is busy the next takes over, and offline mode is the last resort.
+Speech was tested with recordings through Whisper on Groq and locally. **Sarvam follows its documented API, but our account had no credit, so its voice has not been heard yet.**
 
 ## Working on it together
 
@@ -208,7 +210,7 @@ Never commit `.env`. To add a package, edit `requirements.in` and run the comman
 
 - Before hosting it: use HTTPS and company single sign-on, and change `JWT_SECRET`, `DB_PASSWORD` and `DEMO_PASSWORD`. All demo accounts share one first password.
 - No system stops every prompt injection. Our classifier misses about 1 in 10 attacks in its held-out set, which is why the database and approval layers do not depend on it.
-- Offline mode handles common wording, not everything. Without Sarvam, speech recognition is English only.
+- Offline mode handles common wording, not everything. Without a Groq or Sarvam key, speech recognition is English only, and other languages are not understood.
 - Names in free text are not masked, only identifiers such as phone, email, Aadhaar, PAN, card and bank numbers.
 - Left out on purpose: multiple chatting agents, a knowledge graph and model fine-tuning. None would improve these answers.
 

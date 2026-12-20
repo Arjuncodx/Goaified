@@ -201,7 +201,7 @@ async def speech(answer_id: uuid.UUID, user=Depends(me)):
         raise HTTPException(404)
     text = voice.spoken_text(row["answer"])
     audio = await voice.speak(text)
-    return Response(audio, media_type="audio/wav") if audio else {"say": text}
+    return Response(audio, media_type="audio/wav") if audio else {"say": voice.sentences(text), "language": voice.language_of(text)}
 
 
 @app.post("/api/approve")

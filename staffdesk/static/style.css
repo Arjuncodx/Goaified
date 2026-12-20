@@ -143,3 +143,9 @@ summary { cursor: pointer; font-weight: 600; }
   #log, .page { padding-top: 18px; } .alerts li { flex-wrap: wrap; }
 }
 .page .filters select, .page .ticket select, .title select { width: auto; max-width: 100%; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; } .chips button { font-size: 14px; padding: 6px 14px; border-radius: 99px; background: var(--panel); text-align: left; } .chips button:hover:enabled { background: var(--tint); }
+#voice { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 0 max(20px, calc(50% - 400px)) 24px; padding: 16px 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 6px 24px #0b7a5e14; }
+#voice > div { flex: 1 1 200px; } #voice strong, #voice-tip { display: block; } #voice-tip, #voice label { font-size: 14px; } #voice input { accent-color: var(--accent); }
+#orb { --level: 0; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 calc(4px + var(--level) * 16px) var(--tint); transition: box-shadow .08s; }
+[data-stage=thinking] #orb { opacity: .55; } [data-stage=speaking] #orb { background: #2c6aa8; }
+@media (prefers-reduced-motion: no-preference) { [data-stage=thinking] #orb, [data-stage=speaking] #orb { animation: pulse 1.2s ease-in-out infinite; } @keyframes pulse { 50% { transform: scale(.88); } } }

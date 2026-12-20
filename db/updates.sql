@@ -53,3 +53,10 @@ CREATE OR REPLACE FUNCTION set_password(who text, new_hash text, keep text) RETU
   $$ UPDATE accounts SET password_hash = new_hash WHERE emp_id = who; DELETE FROM sessions WHERE emp_id = who AND token_hash <> keep $$;
 REVOKE EXECUTE ON FUNCTION account_for(text), sign_in_failed(text), start_session(text, text, int), session_user_for(text), end_session(text), set_password(text, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION account_for(text), sign_in_failed(text), start_session(text, text, int), session_user_for(text), end_session(text), set_password(text, text, text) TO staffdesk_app;
+
+-- A person's own record with their manager's name, which row-level security would otherwise hide.
+CREATE OR REPLACE FUNCTION my_profile() RETURNS TABLE (emp_id text, name text, team text, title text, location text, joined_on date, manager text)
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS
+  $$ SELECT e.emp_id, e.name, e.team, e.title, e.location, e.joined_on, m.name FROM employees e LEFT JOIN employees m ON m.emp_id = e.manager_id WHERE e.emp_id = me() $$;
+REVOKE EXECUTE ON FUNCTION my_profile() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION my_profile() TO staffdesk_mcp;

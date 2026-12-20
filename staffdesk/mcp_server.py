@@ -62,6 +62,13 @@ async def get_leave_balance(leave_year: int, employee_id: str | None = None) -> 
 
 
 @server.tool()
+async def get_my_profile() -> dict:
+    """The signed-in employee's own team, title, location, joining date and manager."""
+    async with records() as (db, _):
+        return {"profile": (await rows(db, "SELECT * FROM my_profile()"))[0]}
+
+
+@server.tool()
 async def list_holidays(start: date, end: date) -> dict:
     """Company holidays between two dates."""
     async with records() as (db, _):

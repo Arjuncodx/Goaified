@@ -4,8 +4,8 @@ from datetime import date, timedelta
 from .mcp_client import call_tools
 from .search import rule_clauses
 
-TOPICS = {"policy": "Policies", "leave_balance": "Leave", "leave_check": "Leave", "leave_book": "Leave", "my_requests": "Leave", "it_issue": "IT problems",
-          "ticket_create": "IT problems", "my_tickets": "IT problems", "my_assets": "IT problems", "blocked": "Blocked for safety"}
+TOPICS = {"policy": "Policies", "leave_balance": "Leave", "leave_check": "Leave", "leave_book": "Leave", "my_requests": "Leave", "holidays": "Leave", "my_profile": "My details", "unclear": "Needed more detail", "it_issue": "IT problems",
+          "ticket_create": "IT problems", "my_tickets": "IT problems", "my_assets": "IT problems", "blocked": "Blocked for safety", "approval": "Approvals"}
 
 
 def name(topic: str) -> str:

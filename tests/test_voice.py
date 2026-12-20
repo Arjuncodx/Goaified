@@ -14,7 +14,7 @@ def test_spoken_policy_question_and_spoken_answer(person):
     p = person("E102")
     r = say(p, "sick_days.wav").json()
     assert "sick days" in r["question"].lower() and "10 days" in r["answer"]
-    assert "10 days" in p.http.get(f"/api/speech/{r['answer_id']}").json()["say"]
+    assert "10 days" in p.http.get(f"/api/speech/{r['answer_id']}").json()["say"][0]
     assert person("E105").http.get(f"/api/speech/{r['answer_id']}").status_code == 404, "answers are private"
 
 

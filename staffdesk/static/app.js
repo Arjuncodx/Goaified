@@ -1,4 +1,5 @@
 import { capital, chart, customise, day, el, icon, plural, ring, short, span, table, tabs, tile, visual } from "./ui.js";
+import { listen, play, quiet, stopListening } from "./voice.js";
 
 const $ = (s) => document.querySelector(s);
 let user, config, thread = crypto.randomUUID(), busy = false;
@@ -44,6 +45,7 @@ function describe() { open("ask"); if (!busy) startScreen(); $("#text").placehol
 
 // ---------- Conversation ----------
 async function ask(text) {
+  quiet();
   if (busy || !text.trim()) return;
   const q = question(text);
   $("#text").value = "";
@@ -57,15 +59,18 @@ function question(text) {
   return q;
 }
 async function reply(q, call, spoken = false) {
+  let done = null;
   busy = true; $("#send").disabled = $("#mic").disabled = true; hint("Checking policies and records");
   document.querySelectorAll(".card button, .visual button").forEach((b) => (b.disabled = true)); // only the newest answer can be acted on
   try {
     const r = await call();
-    q.replaceChildren(r.question, r.heard_by ? el("small", {}, `Heard by ${r.heard_by}`) : "");
-    hint(); answer(r, q);
-    if (spoken) speak(r.answer_id);
+    const same = (t) => (t ?? "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+    q.replaceChildren(r.question, r.heard_by ? el("small", {}, `Heard by ${r.heard_by}`) : "", r.understood && same(r.understood) !== same(r.question) ? el("small", {}, `Understood as: ${r.understood}`) : "");
+    hint(); answer(r, q); done = r;
+    if (r.also) answer(r.also, question(r.also.question));
   } catch (e) { hint(e.message); if (spoken) q.remove(); }
   busy = false; $("#send").disabled = $("#mic").disabled = false;
+  return done;
 }
 const NOTE = { blocked: ["shield", "Blocked for safety"], refused: ["shield", "Not something I can share or answer"], unknown: ["gap", "No policy covers this yet"] };
 function answer(r, q) {
@@ -75,6 +80,7 @@ function answer(r, q) {
   const small = matchMedia("(max-width: 860px)").matches;
   const show = () => { if (small && a.classList.contains("chosen")) { a.classList.remove("chosen"); return showReceipt(false); } document.querySelectorAll(".a.chosen").forEach((x) => x.classList.remove("chosen")); a.classList.add("chosen"); receipt(r); };
   a.append(el("div", { className: "row" }, el("button", { className: "link", onclick: show }, "Why this answer"), el("button", { className: "link", onclick: () => speak(r.answer_id) }, "Listen")));
+  if (r.choices?.length) a.append(el("div", { className: "chips" }, r.choices.map((c) => el("button", { className: "quiet", onclick: () => ask(c) }, c))));
   $("#log").append(a); small ? showReceipt(false) : show(); q.scrollIntoView({ block: "start" });
 }
 function card(r) {
@@ -109,35 +115,44 @@ function receipt(r) {
 }
 
 // ---------- Voice ----------
-let recorder, player;
-async function speak(id) {
-  player?.pause(); speechSynthesis?.cancel();
-  try {
-    const r = await api("/speech/" + id);
-    if (r instanceof Blob) { player = new Audio(URL.createObjectURL(r)); await player.play(); }
-    else if ("speechSynthesis" in window) {
-      const u = new SpeechSynthesisUtterance(r.say), voices = speechSynthesis.getVoices();
-      u.voice = voices.find((v) => v.lang === "en-IN") || voices.find((v) => v.lang.startsWith("en")) || null; u.lang = "en-IN";
-      speechSynthesis.speak(u);
-    } else hint("This browser can't read answers aloud.");
-  } catch (e) { hint(e.message); }
+async function speak(...ids) {
+  for (const id of ids) {
+    try { await play(await api("/speech/" + id)); } catch (e) { return hint(e.message); }
+    if (talking && stage !== "speaking") return; // interrupted
+  }
 }
-$("#mic").onclick = async () => {
-  if (recorder?.state === "recording") return recorder.stop();
-  player?.pause(); speechSynthesis?.cancel(); // talking over an answer stops it
-  let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return hint("The microphone is blocked. Allow it in your browser to speak."); }
-  const parts = [], mic = $("#mic"), done = (on) => { mic.setAttribute("aria-pressed", on); mic.textContent = on ? "Stop" : "Speak"; };
-  recorder = new MediaRecorder(stream);
-  recorder.ondataavailable = (e) => parts.push(e.data);
-  const limit = setTimeout(() => recorder.state === "recording" && recorder.stop(), 25000);
-  recorder.onstop = () => {
-    clearTimeout(limit); stream.getTracks().forEach((t) => t.stop()); done(false);
-    const form = new FormData(); form.append("audio", new Blob(parts, { type: recorder.mimeType }), "question"); form.append("thread", thread);
-    reply(question("Listening to your recording"), () => api("/voice", form), true);
-  };
-  recorder.start(); done(true); hint("Listening. Press Stop when you have finished.");
-};
+const BYE = /^(stop|that'?s all|that is all|bye|goodbye|no,? thank(s| you)|thank(s| you)( very much)?|nothing else)[.! ]*$/i;
+let talking = false, stage = "";
+function show(name, tip) {
+  stage = name; $("#voice").dataset.stage = name;
+  $("#voice-state").textContent = { listening: "Listening", thinking: "Checking policies and records", speaking: "Speaking" }[name]; $("#voice-tip").textContent = tip;
+}
+function endTalk(note = "") { talking = false; stage = ""; quiet(); stopListening(); $("#voice").hidden = true; $("#form").hidden = false; if (note) hint(note); }
+async function talk() {
+  talking = true; quiet(); hint(); $("#voice").hidden = false; $("#form").hidden = true;
+  while (talking) {
+    show("listening", "Ask your question. I'll answer when you stop talking.");
+    let sound;
+    try { sound = await listen((v) => $("#orb").style.setProperty("--level", v)); } catch { return endTalk("The microphone is blocked. Allow it in your browser to speak."); }
+    if (!talking) return;
+    if (!sound) return endTalk("I didn't hear anything. Press Speak to try again.");
+    show("thinking", "");
+    const form = new FormData(); form.append("audio", sound, "question"); form.append("thread", thread);
+    const r = await reply(question("Listening to your recording"), () => api("/voice", form), true);
+    if (!talking) return;
+    if (!r) return endTalk($("#hint").textContent);
+    show("speaking", "Tap the circle to interrupt.");
+    await speak(...[r.answer_id, r.also?.answer_id].filter(Boolean));
+    if (!talking) return;
+    const pending = r.pending ?? r.also?.pending;
+    if (pending && stage === "speaking") await play({ say: ["Say yes to send it, or cancel."], language: "en-IN" }).catch(() => {});
+    if (BYE.test(r.question) || !$("#keep").checked) return endTalk();
+  }
+}
+$("#mic").onclick = talk;
+$("#voice-end").onclick = () => endTalk();
+$("#orb").onclick = () => { if (stage === "listening") stopListening(true); else if (stage === "speaking") { stage = ""; quiet(); } };
+addEventListener("keydown", (e) => { if (e.key === "Escape") talking ? endTalk() : quiet(); });
 
 // ---------- Dashboards ----------
 const STATUS = { pending: ["wait", "Waiting for manager"], approved: ["done", "Approved"], rejected: ["", "Rejected"], cancelled: ["", "Cancelled"], open: ["wait", "Open"], "in progress": ["busy", "In progress"], resolved: ["done", "Resolved"] };
@@ -253,7 +268,7 @@ $("#login").onsubmit = async (e) => {
   catch (err) { $("#login-note").textContent = err.message; f.password.value = ""; f.password.focus(); }
   go.disabled = false;
 };
-$("#signout").onclick = async () => { await api("/logout", {}).catch(() => {}); location.reload(); };
+$("#signout").onclick = async () => { await api("/logout", {}).catch(() => {}); quiet(); location.reload(); };
 $("#change-open").onclick = () => { $("#change").reset(); $("#change-note").textContent = ""; $("#password").showModal(); };
 $("#change-no").onclick = () => $("#password").close();
 $("#change").onsubmit = async (e) => {
